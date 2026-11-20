@@ -1,0 +1,31 @@
+"""Ponto de entrada da aplicação RotaCerta.
+
+Correr:  uvicorn backend.app.main:app --reload
+Abrir:   http://localhost:8000          (centralista)
+         http://localhost:8000/docs     (documentação da API)
+"""
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from . import config
+from .api import rotas_api
+from .dados.bd import ligar
+from .servicos import carregar_moradas_confirmadas
+
+
+def criar_app(caminho_bd=None) -> FastAPI:
+    con = ligar(caminho_bd or config.CAMINHO_BD)
+    moradas = config.PASTA_EXEMPLOS / "moradas_confirmadas.csv"
+    if moradas.exists() and con.execute("SELECT COUNT(*) FROM ponto").fetchone()[0] == 0:
+        carregar_moradas_confirmadas(con, moradas.read_bytes())
+
+    app = FastAPI(title="RotaCerta API", version="0.2.0",
+                  description="Rotas otimizadas para o transporte não urgente de doentes (Sprint 2).")
+    app.state.con = con
+    app.dependency_overrides[rotas_api.get_con] = lambda: con
+    app.include_router(rotas_api.router)
+    app.mount("/", StaticFiles(directory=config.PASTA_FRONTEND, html=True), name="frontend")
+    return app
+
+
+app = criar_app()
