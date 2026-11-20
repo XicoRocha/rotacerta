@@ -20,3 +20,8 @@ dados_reais/
 
 # ficheiros temporários do Word
 ~$*
+
+# base de dados local e caches de Python
+*.db
+__pycache__/
+.pytest_cache/
