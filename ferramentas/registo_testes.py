@@ -5,6 +5,7 @@ python ferramentas/registo_testes.py docs/sprint2/resultados-testes.xml
 
 Escreve docs/sprint2/registo_testes.md com: ID, User Story, teste, tempo e resultado (Passou/Falhou).
 """
+import re
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -17,7 +18,8 @@ def main(caminho_xml):
     linhas, passou, falhou = [], 0, 0
     for i, c in enumerate(casos, start=1):
         nome = c.get("name")
-        us = nome.split("_")[1] if nome.count("_") > 1 else "-"
+        m = re.match(r"test_((?:US|INT|NF)\d+)", nome)
+        us = m.group(1) if m else "-"
         falha = c.find("failure") is not None or c.find("error") is not None
         passou += not falha
         falhou += falha
