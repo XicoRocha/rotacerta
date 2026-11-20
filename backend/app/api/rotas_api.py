@@ -1,0 +1,189 @@
+"""Camada de interface — API REST (JSON). Documentação automática em /docs (OpenAPI)."""
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from .. import servicos as s
+from ..config import PASTA_EXEMPLOS
+from ..dominio.leitores import ErroImportacao
+
+router = APIRouter(prefix="/api")
+
+
+def get_con():  # substituído em main.py
+    raise NotImplementedError
+
+
+def _executar(func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except ErroImportacao as e:
+        raise HTTPException(400, {"mensagem": "ficheiro inválido: nada foi importado",
+                                  "erros": [{"linha": x.linha, "campo": x.campo, "mensagem": x.mensagem} for x in e.erros]})
+    except s.ErroNegocio as e:
+        raise HTTPException(e.codigo, {"mensagem": str(e)})
+
+
+class PontoCoords(BaseModel):
+    lat: float
+    lon: float
+
+
+class NovoTurno(BaseModel):
+    data: str = Field(..., examples=["2026-12-04"])
+    motorista: str
+    viatura: str
+    capacidade: int = 4
+    inicio: str = Field(..., examples=["08:00"])
+    fim: str = Field(..., examples=["16:00"])
+
+
+class PedidoDistribuir(BaseModel):
+    limite_desequilibrio_min: Optional[int] = None
+
+
+class AlteracaoRota(BaseModel):
+    paragens: Optional[List[int]] = None
+    estado: Optional[str] = None
+
+
+class TrocaPerna(BaseModel):
+    turno_id: int
+
+
+class ModoMotorista(BaseModel):
+    modo_preferido: str
+
+
+@router.get("/saude")
+def saude():
+    return {"estado": "ok"}
+
+
+# ---- listagens (US01, US02, US03)
+@router.post("/listagens", status_code=201)
+async def importar(ficheiro: UploadFile = File(...), fonte: str = Form(...), data: Optional[str] = Form(None),
+                   con=Depends(get_con)):
+    conteudo = await ficheiro.read()
+    return _executar(s.importar_listagem, con, conteudo, fonte, ficheiro.filename, data)
+
+
+@router.post("/listagens/exemplo", status_code=201)
+def importar_exemplo(fonte: str = "sgtd", con=Depends(get_con)):
+    nome = {"sgtd": "sgtd_2026-12-04.csv", "decimal": "decimal_2026-12-04.csv"}.get(fonte)
+    if not nome:
+        raise HTTPException(400, {"mensagem": "fonte inválida"})
+    return _executar(s.importar_listagem, con, (PASTA_EXEMPLOS / nome).read_bytes(), fonte, nome)
+
+
+@router.get("/listagens")
+def listagens(con=Depends(get_con)):
+    return s.listar_listagens(con)
+
+
+@router.get("/listagens/{listagem_id}")
+def listagem(listagem_id: int, con=Depends(get_con)):
+    return _executar(s.resumo_listagem, con, listagem_id)
+
+
+@router.get("/listagens/{listagem_id}/servicos")
+def servicos(listagem_id: int, con=Depends(get_con)):
+    return s.servicos_da_listagem(con, listagem_id)
+
+
+# ---- moradas (US06)
+@router.get("/listagens/{listagem_id}/pontos")
+def pontos(listagem_id: int, confirmado: bool = False, con=Depends(get_con)):
+    return s.pontos_por_confirmar(con, listagem_id) if not confirmado else []
+
+
+@router.patch("/pontos/{ponto_id}")
+def confirmar(ponto_id: int, corpo: PontoCoords, con=Depends(get_con)):
+    return _executar(s.confirmar_ponto, con, ponto_id, corpo.lat, corpo.lon)
+
+
+@router.get("/pontos-fixos")
+def fixos():
+    return s.pontos_fixos()
+
+
+# ---- turnos (US04)
+@router.get("/turnos")
+def turnos(data: str, con=Depends(get_con)):
+    return s.listar_turnos(con, data)
+
+
+@router.post("/turnos", status_code=201)
+def novo_turno(t: NovoTurno, con=Depends(get_con)):
+    tid = _executar(s.criar_turno, con, t.data, t.motorista, t.viatura, t.capacidade, t.inicio, t.fim)
+    return {"id": tid}
+
+
+@router.post("/turnos/importar", status_code=201)
+async def importar_turnos(ficheiro: UploadFile = File(...), con=Depends(get_con)):
+    return {"turnos_importados": _executar(s.importar_turnos, con, await ficheiro.read())}
+
+
+@router.post("/turnos/exemplo", status_code=201)
+def turnos_exemplo(con=Depends(get_con)):
+    n = _executar(s.importar_turnos, con, (PASTA_EXEMPLOS / "turnos_2026-12-04.csv").read_bytes())
+    return {"turnos_importados": n}
+
+
+# ---- distribuição e rotas (US05, US07, US10)
+@router.post("/listagens/{listagem_id}/distribuir")
+def distribuir(listagem_id: int, corpo: PedidoDistribuir = PedidoDistribuir(), con=Depends(get_con)):
+    return _executar(s.distribuir_listagem, con, listagem_id, corpo.limite_desequilibrio_min)
+
+
+@router.get("/listagens/{listagem_id}/rotas")
+def rotas(listagem_id: int, con=Depends(get_con)):
+    return {"rotas": s.listar_rotas(con, listagem_id), "por_atribuir": s.listar_por_atribuir(con, listagem_id)}
+
+
+@router.get("/rotas/{rota_id}")
+def rota(rota_id: int, con=Depends(get_con)):
+    return _executar(s.detalhe_rota, con, rota_id)
+
+
+@router.patch("/rotas/{rota_id}")
+def alterar_rota(rota_id: int, corpo: AlteracaoRota, con=Depends(get_con)):
+    resultado = None
+    if corpo.paragens is not None:
+        resultado = _executar(s.reordenar_rota, con, rota_id, corpo.paragens)
+    if corpo.estado is not None:
+        resultado = _executar(s.mudar_estado, con, rota_id, corpo.estado)
+    return resultado or _executar(s.detalhe_rota, con, rota_id)
+
+
+@router.patch("/pernas/{perna_id}")
+def trocar(perna_id: int, corpo: TrocaPerna, con=Depends(get_con)):
+    return _executar(s.trocar_perna, con, perna_id, corpo.turno_id)
+
+
+# ---- motorista (US08, US09, US11)
+@router.post("/rotas/{rota_id}/ligacao")
+def ligacao(rota_id: int, con=Depends(get_con)):
+    return _executar(s.gerar_ligacao, con, rota_id)
+
+
+@router.get("/motoristas")
+def motoristas(con=Depends(get_con)):
+    return s.listar_motoristas(con)
+
+
+@router.get("/motoristas/{motorista_id}/rota")
+def rota_motorista(motorista_id: int, data: str, con=Depends(get_con)):
+    return _executar(s.rota_do_motorista, con, motorista_id, data)
+
+
+@router.patch("/motoristas/{motorista_id}")
+def modo(motorista_id: int, corpo: ModoMotorista, con=Depends(get_con)):
+    return _executar(s.definir_modo, con, motorista_id, corpo.modo_preferido)
+
+
+# ---- direção (US13)
+@router.get("/relatorios/diario")
+def relatorio(data: str, con=Depends(get_con)):
+    return _executar(s.relatorio_diario, con, data)
