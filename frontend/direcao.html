@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RotaCerta — Resumo diário</title>
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    main.unica { max-width: 980px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .barra { height: 10px; border-radius: 5px; background: var(--teal); }
+    .cartoes4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 700px) { .cartoes4 { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+<header class="topo">
+  <h1>RotaCerta <small>Resumo diário · Direção</small></h1>
+  <nav><a href="/">Central</a><a href="/motorista.html">Motorista</a><a href="/direcao.html" class="ativo">Direção</a></nav>
+</header>
+<main class="unica">
+  <section class="cartao">
+    <div class="linha"><label for="data">Dia</label><input type="date" id="data" value="2026-12-04"><button class="prim" id="btnVer">Ver resumo</button></div>
+    <div id="msg"></div>
+  </section>
+  <section class="cartao" id="resumo" hidden>
+    <div class="cartoes4">
+      <div class="kpi"><small>Viagens</small><strong id="kServ"></strong></div>
+      <div class="kpi"><small>Quilómetros</small><strong id="kKm"></strong></div>
+      <div class="kpi"><small>Por atribuir</small><strong id="kPend"></strong></div>
+      <div class="kpi"><small>Desequilíbrio</small><strong id="kDeseq"></strong></div>
+    </div>
+    <table style="margin-top:12px">
+      <thead><tr><th>Motorista</th><th>Viatura</th><th>Turno</th><th class="num">Viagens</th><th class="num">Horas</th><th class="num">km</th><th style="width:28%">Carga relativa</th><th>Estado</th></tr></thead>
+      <tbody id="tab"></tbody>
+    </table>
+  </section>
+</main>
+<script src="js/comum.js"></script>
+<script>
+  async function ver() {
+    try {
+      const r = await api(`/api/relatorios/diario?data=${$("#data").value}`);
+      $("#resumo").hidden = false; mensagem($("#msg"), "");
+      $("#kServ").textContent = r.total_viagens; $("#kKm").textContent = r.total_km;
+      $("#kPend").textContent = r.por_atribuir;
+      $("#kDeseq").textContent = `${r.desequilibrio_min} / ${r.limite_min} min`;
+      const max = Math.max(...r.motoristas.map((m) => m.horas), 0.1);
+      $("#tab").innerHTML = r.motoristas.map((m) => `<tr><td>${m.motorista}</td><td>${m.viatura}</td><td>${m.turno}</td>
+        <td class="num">${m.viagens}</td><td class="num">${m.horas.toFixed(1)}</td><td class="num">${m.km}</td>
+        <td><div class="barra" style="width:${(m.horas / max * 100).toFixed(0)}%"></div></td><td><span class="pilula ${m.estado}">${m.estado}</span></td></tr>`).join("");
+    } catch (e) { $("#resumo").hidden = true; mensagem($("#msg"), e.message, "aviso"); }
+  }
+  $("#btnVer").onclick = ver;
+  ver();
+</script>
+</body>
+</html>
