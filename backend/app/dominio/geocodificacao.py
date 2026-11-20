@@ -1,0 +1,94 @@
+"""US06 — localizar moradas e pontos fixos.
+
+Ordem de resolução:
+1. o texto é um ponto fixo (hospital/clínica) -> coordenadas da tabela, confiança alta;
+2. a morada já foi confirmada antes (cache) -> confiança alta;
+3. encontra-se a freguesia na morada -> centro aproximado da freguesia, confiança BAIXA
+   (a centralista tem de confirmar no mapa);
+4. nada encontrado -> sem localização (o serviço não pode ser distribuído).
+
+O Nominatim instalado localmente fica para o Sprint 3 (ver documentação "as built").
+"""
+import hashlib
+import unicodedata
+from dataclasses import dataclass
+from typing import Optional
+
+# Pontos fixos de destino (coordenadas aproximadas, a confirmar pelo administrador — US15)
+PONTOS_FIXOS = {
+    "Hospital de São João": (41.1833, -8.6023),
+    "Hospital Santos Silva": (41.1070, -8.5920),
+    "IPO Porto": (41.1795, -8.6035),
+    "Hospital da Prelada": (41.1730, -8.6380),
+    "Clínica de Hemodiálise Gaia Sul": (41.0900, -8.6050),
+}
+
+# Centros aproximados das freguesias de Vila Nova de Gaia usadas nos dados de exemplo
+FREGUESIAS = {
+    "Arcozelo": (41.0630, -8.6330), "Canelas": (41.0797, -8.6015), "Canidelo": (41.1260, -8.6440),
+    "Grijó": (41.0300, -8.5800), "Gulpilhares": (41.0820, -8.6430), "Madalena": (41.1110, -8.6495),
+    "Mafamude": (41.1250, -8.6090), "Oliveira do Douro": (41.1170, -8.5850), "Pedroso": (41.0700, -8.5600),
+    "Perosinho": (41.0640, -8.5920), "Serzedo": (41.0530, -8.6100), "Valadares": (41.0930, -8.6330),
+    "Vilar de Andorinho": (41.1020, -8.5790), "Vilar do Paraíso": (41.1130, -8.6270),
+}
+
+
+def normalizar(texto: str) -> str:
+    """Minúsculas, sem acentos e sem espaços repetidos (para comparar textos)."""
+    t = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+    return " ".join(t.replace(",", " ").split())
+
+
+@dataclass
+class Localizacao:
+    lat: Optional[float]
+    lon: Optional[float]
+    confianca: str          # alta | baixa | nenhuma
+    tipo: str               # fixo | casa
+    nome: str
+
+
+def ponto_fixo(texto: str) -> Optional[str]:
+    """Devolve o nome do ponto fixo se o texto corresponder a um hospital/clínica conhecido."""
+    alvo = normalizar(texto)
+    for nome in PONTOS_FIXOS:
+        if normalizar(nome) == alvo or normalizar(nome) in alvo:
+            return nome
+    return None
+
+
+def e_ponto_fixo(texto: str) -> bool:
+    if ponto_fixo(texto):
+        return True
+    alvo = normalizar(texto)
+    return any(p in alvo for p in ("hospital", "clinica", "centro de saude", "ipo", "unidade de saude"))
+
+
+def freguesia_na_morada(morada: str) -> Optional[str]:
+    alvo = normalizar(morada)
+    # nomes mais longos primeiro ("Vilar do Paraíso" antes de "Vilar")
+    for nome in sorted(FREGUESIAS, key=len, reverse=True):
+        if normalizar(nome) in alvo:
+            return nome
+    return None
+
+
+def localizar(texto: str, cache: dict) -> Localizacao:
+    """cache: {morada_normalizada: (lat, lon)} com as moradas já confirmadas."""
+    fixo = ponto_fixo(texto)
+    if fixo:
+        lat, lon = PONTOS_FIXOS[fixo]
+        return Localizacao(lat, lon, "alta", "fixo", fixo)
+    chave = normalizar(texto)
+    if chave in cache:
+        lat, lon = cache[chave]
+        return Localizacao(lat, lon, "alta", "casa", texto)
+    freg = freguesia_na_morada(texto)
+    if freg:
+        lat, lon = FREGUESIAS[freg]
+        # pequeno desvio estável para os pinos não ficarem todos em cima uns dos outros
+        h = hashlib.md5(chave.encode()).digest()
+        lat += (h[0] - 128) / 128 * 0.004
+        lon += (h[1] - 128) / 128 * 0.004
+        return Localizacao(round(lat, 6), round(lon, 6), "baixa", "casa", texto)
+    return Localizacao(None, None, "nenhuma", "casa", texto)
