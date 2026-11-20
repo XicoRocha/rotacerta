@@ -1,0 +1,178 @@
+"""US05 e US07 — distribuir os serviços pelos motoristas e ordenar cada rota.
+
+Modelo de recolha-entrega com várias viaturas (Google OR-Tools):
+* cada viatura corresponde ao turno de um motorista (sai e volta ao quartel dentro do horário);
+* cada perna é um par recolha -> entrega na mesma viatura, com a recolha antes da entrega;
+* janelas temporais: chegar ao hospital até à hora da consulta; recolher depois da hora de retorno;
+* capacidade: utentes a bordo (maca conta 2) nunca acima da capacidade da viatura;
+* equilíbrio: penaliza-se o trabalho acima da média + metade do limite de desequilíbrio, para que
+  a diferença entre motoristas do mesmo turno fique abaixo do limite (por omissão 45 min);
+* uma perna que não cabe em nenhuma rota fica "por atribuir", com o motivo.
+"""
+import math
+
+from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+
+from .. import config
+from .distancias import matriz
+from .modelos import ParagemResultado, PernaParaOtimizar, ResultadoDistribuicao, RotaResultado, TurnoParaOtimizar
+
+DIA = 24 * 60
+PENALIZACAO_NAO_ATRIBUIDA = 10_000_000   # muito maior do que qualquer custo de distância
+CUSTO_MINUTO_DESEQUILIBRIO = 1500        # 1 min de trabalho acima do alvo ≈ 1,5 km de distância extra
+
+
+def _resolver(pernas, turnos, deposito, alvos, tempo_s):
+    pontos = [deposito]
+    for p in pernas:
+        pontos += [(p.recolha.lat, p.recolha.lon), (p.entrega.lat, p.entrega.lon)]
+    km, mins = matriz(pontos)
+    n, V = len(pontos), len(turnos)
+    servico = [0] + [config.MINUTOS_POR_PARAGEM] * (n - 1)
+
+    gestor = pywrapcp.RoutingIndexManager(n, V, 0)
+    modelo = pywrapcp.RoutingModel(gestor)
+
+    def custo_distancia(i, j):
+        return int(km[gestor.IndexToNode(i)][gestor.IndexToNode(j)] * 1000)
+
+    def custo_tempo(i, j):
+        a, b = gestor.IndexToNode(i), gestor.IndexToNode(j)
+        return mins[a][b] + servico[a]
+
+    cb_dist = modelo.RegisterTransitCallback(custo_distancia)
+    cb_tempo = modelo.RegisterTransitCallback(custo_tempo)
+    modelo.SetArcCostEvaluatorOfAllVehicles(cb_dist)
+
+    # Tempo de relógio (com esperas) e trabalho efetivo (condução + paragens, sem esperas)
+    modelo.AddDimension(cb_tempo, 240, DIA, False, "Tempo")
+    modelo.AddDimension(cb_tempo, 0, DIA, True, "Trabalho")
+    tempo = modelo.GetDimensionOrDie("Tempo")
+    trabalho = modelo.GetDimensionOrDie("Trabalho")
+
+    for v, t in enumerate(turnos):
+        tempo.CumulVar(modelo.Start(v)).SetRange(t.inicio, t.fim)
+        tempo.CumulVar(modelo.End(v)).SetRange(t.inicio, t.fim)
+        if alvos is not None:
+            trabalho.SetCumulVarSoftUpperBound(modelo.End(v), alvos[t.id], CUSTO_MINUTO_DESEQUILIBRIO)
+        modelo.AddVariableMinimizedByFinalizer(tempo.CumulVar(modelo.Start(v)))
+        modelo.AddVariableMinimizedByFinalizer(tempo.CumulVar(modelo.End(v)))
+
+    def carga(i):
+        no = gestor.IndexToNode(i)
+        if no == 0:
+            return 0
+        p = pernas[(no - 1) // 2]
+        return p.carga if no % 2 == 1 else -p.carga
+
+    cb_carga = modelo.RegisterUnaryTransitCallback(carga)
+    modelo.AddDimensionWithVehicleCapacity(cb_carga, 0, [t.capacidade for t in turnos], True, "Carga")
+
+    for k, p in enumerate(pernas):
+        ir, ie = gestor.NodeToIndex(1 + 2 * k), gestor.NodeToIndex(2 + 2 * k)
+        modelo.AddPickupAndDelivery(ir, ie)
+        modelo.solver().Add(modelo.VehicleVar(ir) == modelo.VehicleVar(ie))
+        modelo.solver().Add(tempo.CumulVar(ir) <= tempo.CumulVar(ie))
+        tempo.CumulVar(ir).SetRange(p.recolha_min if p.recolha_min is not None else 0,
+                                    p.recolha_max if p.recolha_max is not None else DIA)
+        tempo.CumulVar(ie).SetRange(p.entrega_min if p.entrega_min is not None else 0,
+                                    p.entrega_max if p.entrega_max is not None else DIA)
+        modelo.AddDisjunction([ir], PENALIZACAO_NAO_ATRIBUIDA)
+        modelo.AddDisjunction([ie], PENALIZACAO_NAO_ATRIBUIDA)
+
+    parametros = pywrapcp.DefaultRoutingSearchParameters()
+    parametros.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
+    parametros.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+    parametros.time_limit.FromMilliseconds(int(tempo_s * 1000))
+    solucao = modelo.SolveWithParameters(parametros)
+    if solucao is None:
+        return None
+
+    rotas, visitadas = [], set()
+    for v, t in enumerate(turnos):
+        rota = RotaResultado(turno_id=t.id)
+        i = modelo.Start(v)
+        anterior = 0
+        while not modelo.IsEnd(i):
+            no = gestor.IndexToNode(i)
+            if no != 0:
+                k = (no - 1) // 2
+                visitadas.add(k)
+                rota.paragens.append(ParagemResultado(pernas[k].id, "recolha" if no % 2 == 1 else "entrega",
+                                                      solucao.Min(tempo.CumulVar(i))))
+            rota.km += km[anterior][no]
+            anterior = no
+            i = solucao.Value(modelo.NextVar(i))
+        rota.km = round(rota.km + km[anterior][0], 1) if rota.paragens else 0.0
+        rota.minutos_trabalho = solucao.Value(trabalho.CumulVar(modelo.End(v))) if rota.paragens else 0
+        rotas.append(rota)
+    return rotas, visitadas
+
+
+def _motivo(p, turnos):
+    if p.carga > max(t.capacidade for t in turnos):
+        return "excede a capacidade de todas as viaturas"
+    limites = [x for x in (p.recolha_min, p.entrega_max, p.recolha_max) if x is not None]
+    if limites and all(not (t.inicio <= min(limites) and max(limites) <= t.fim) for t in turnos):
+        return "fora do horário de todos os motoristas"
+    return "não cabe em nenhuma rota sem atrasar outros serviços"
+
+
+def desequilibrio(rotas, turnos) -> int:
+    """Maior diferença de trabalho (min) entre motoristas do mesmo turno (mesmo início e fim)."""
+    grupos = {}
+    por_id = {t.id: t for t in turnos}
+    for r in rotas:
+        t = por_id[r.turno_id]
+        grupos.setdefault((t.inicio, t.fim), []).append(r.minutos_trabalho)
+    return max((max(g) - min(g) for g in grupos.values() if len(g) > 1), default=0)
+
+
+def distribuir(pernas, turnos, deposito=None, limite=None, tempo_s=None) -> ResultadoDistribuicao:
+    deposito = deposito or (config.QUARTEL["lat"], config.QUARTEL["lon"])
+    limite = config.LIMITE_DESEQUILIBRIO_MIN if limite is None else limite
+    tempo_s = config.TEMPO_MAX_OTIMIZACAO_S if tempo_s is None else tempo_s
+    if not turnos:
+        return ResultadoDistribuicao([], [(p.id, "não há motoristas de serviço") for p in pernas], 0, True)
+    if not pernas:
+        return ResultadoDistribuicao([RotaResultado(t.id) for t in turnos], [], 0, True)
+
+    # 1.ª passagem: melhor solução em distância.
+    primeira = _resolver(pernas, turnos, deposito, None, tempo_s / 3)
+    if primeira is None:
+        return ResultadoDistribuicao([RotaResultado(t.id) for t in turnos],
+                                     [(p.id, _motivo(p, turnos)) for p in pernas], 0, True)
+    rotas, visitadas = primeira
+    # Passagens seguintes: limitar o trabalho de cada motorista à média do seu turno + metade do limite,
+    # apertando o alvo enquanto o desequilíbrio estiver acima do limite (no máximo 3 tentativas).
+    melhor = (desequilibrio(rotas, turnos), rotas, visitadas)
+    folga = limite // 2
+    for _ in range(3):
+        if melhor[0] <= limite or len(turnos) < 2:
+            break
+        por_id = {t.id: t for t in turnos}
+        grupos = {}
+        for r in melhor[1]:
+            t = por_id[r.turno_id]
+            grupos.setdefault((t.inicio, t.fim), []).append(r.minutos_trabalho)
+        alvos = {}
+        for r in melhor[1]:
+            t = por_id[r.turno_id]
+            g = grupos[(t.inicio, t.fim)]
+            alvos[t.id] = max(0, math.ceil(sum(g) / len(g)) + folga)
+        nova = _resolver(pernas, turnos, deposito, alvos, tempo_s / 3)
+        if nova is not None and len(nova[1]) >= len(melhor[2]):
+            d = desequilibrio(nova[0], turnos)
+            if d < melhor[0]:
+                melhor = (d, nova[0], nova[1])
+        folga = max(5, folga - 10)
+    _, rotas, visitadas = melhor
+
+    por_atribuir = [(p.id, _motivo(p, turnos)) for k, p in enumerate(pernas) if k not in visitadas]
+    d = desequilibrio(rotas, turnos)
+    return ResultadoDistribuicao(rotas, por_atribuir, d, d <= limite)
+
+
+def ordenar_rota(pernas, turno, deposito=None, tempo_s=2) -> ResultadoDistribuicao:
+    """US07/US10 — reordena uma única rota (ex.: depois de a centralista trocar um serviço)."""
+    return distribuir(pernas, [turno], deposito, limite=DIA, tempo_s=tempo_s)
