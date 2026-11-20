@@ -1,0 +1,25 @@
+﻿Viatura;Motorista;Utente;Posição;Origem;Destino;D.H. Ida;Retorno;D.H. Retorno;Embarque/Morada
+;;Utente Fictício 01;Sentado;Serzedo;Hospital da Prelada;04/12/2026 09:30;Sim;04/12/2026 11:30;Rua do Calvário 54, 4400-101 Serzedo
+;;Utente Fictício 02;Sentado;Madalena;Clínica de Hemodiálise Gaia Sul;04/12/2026 11:00;Sim;04/12/2026 12:30;Rua da Póvoa 97, 4400-102 Madalena
+;;Utente Fictício 03;Sentado;Valadares;Clínica de Hemodiálise Gaia Sul;04/12/2026 10:30;Sim;04/12/2026 12:30;Rua do Calvário 23, 4400-103 Valadares
+;;Utente Fictício 04;Sentado;Gulpilhares;Clínica de Hemodiálise Gaia Sul;04/12/2026 09:30;Sim;04/12/2026 11:00;Rua das Flores 37, 4400-104 Gulpilhares
+;;Utente Fictício 05;Maca;Vilar do Paraíso;IPO Porto;04/12/2026 10:00;Sim;04/12/2026 12:00;Rua do Outeiro 95, 4400-105 Vilar do Paraíso
+;;Utente Fictício 06;Sentado;Clínica de Hemodiálise Gaia Sul;Canelas;04/12/2026 15:30;Não;;Avenida da Igreja 229, 4400-106 Canelas
+;;Utente Fictício 07;Sentado;Vilar do Paraíso;Clínica de Hemodiálise Gaia Sul;04/12/2026 11:30;Sim;04/12/2026 14:00;Rua do Moinho 109, 4400-107 Vilar do Paraíso
+;;Utente Fictício 08;Sentado;Oliveira do Douro;Clínica de Hemodiálise Gaia Sul;04/12/2026 09:30;Sim;04/12/2026 11:30;Avenida da Igreja 235, 4400-108 Oliveira do Douro
+;;Utente Fictício 09;Sentado;Perosinho;Clínica de Hemodiálise Gaia Sul;04/12/2026 11:30;Sim;04/12/2026 13:00;Rua das Flores 132, 4400-109 Perosinho
+;;Utente Fictício 10;Sentado;Perosinho;Hospital Santos Silva;04/12/2026 11:30;Sim;04/12/2026 13:00;Rua dos Pinheiros 197, 4400-110 Perosinho
+;;Utente Fictício 11;Sentado;Hospital de São João;Valadares;04/12/2026 15:00;Não;;Rua do Souto 228, 4400-111 Valadares
+;;Utente Fictício 12;Sentado;Hospital Santos Silva;Oliveira do Douro;04/12/2026 12:30;Não;;Travessa da Fonte 124, 4400-112 Oliveira do Douro
+;;Utente Fictício 13;Sentado;Serzedo;Hospital da Prelada;04/12/2026 11:00;Sim;04/12/2026 13:30;Rua do Outeiro 117, 4400-113 Serzedo
+;;Utente Fictício 14;Sentado;Gulpilhares;IPO Porto;04/12/2026 10:30;Não;;Rua do Souto 103, 4400-114 Gulpilhares
+;;Utente Fictício 15;Sentado;Vilar de Andorinho;Hospital da Prelada;04/12/2026 11:30;Sim;04/12/2026 13:30;Travessa das Lages 129, 4400-115 Vilar de Andorinho
+;;Utente Fictício 16;Sentado;Mafamude;IPO Porto;04/12/2026 08:30;Não;;Rua dos Pinheiros 76, 4400-116 Mafamude
+;;Utente Fictício 17;Sentado;Arcozelo;Clínica de Hemodiálise Gaia Sul;04/12/2026 10:00;Sim;04/12/2026 12:30;Travessa da Fonte 168, 4400-117 Arcozelo
+;;Utente Fictício 18;Sentado;Oliveira do Douro;Hospital Santos Silva;04/12/2026 09:30;Não;;Rua do Calvário 236, 4400-118 Oliveira do Douro
+;;Utente Fictício 19;Sentado;Valadares;Clínica de Hemodiálise Gaia Sul;04/12/2026 11:30;Sim;04/12/2026 13:30;Rua das Flores 120, 4400-119 Valadares
+;;Utente Fictício 20;Sentado;Vilar de Andorinho;Hospital de São João;04/12/2026 11:30;Não;;Rua do Exemplo 20, 4400-999 Vila Nova de Gaia
+;;Utente Fictício 21;Sentado;Gulpilhares;Hospital de São João;04/12/2026 10:00;Sim;04/12/2026 10:00;Rua do Calvário 118, 4400-121 Gulpilhares
+;;Utente Fictício 22;Sentado;Valadares;Clínica de Hemodiálise Gaia Sul;04/12/2026 09:30;Não;;Rua do Outeiro 201, 4400-122 Valadares
+;;Utente Fictício 23;Sentado;Oliveira do Douro;Hospital da Prelada;04/12/2026 11:30;Sim;04/12/2026 14:00;Travessa da Fonte 248, 4400-123 Oliveira do Douro
+;;Utente Fictício 24;Sentado;Oliveira do Douro;IPO Porto;04/12/2026 10:00;Sim;04/12/2026 12:00;Rua do Moinho 167, 4400-124 Oliveira do Douro

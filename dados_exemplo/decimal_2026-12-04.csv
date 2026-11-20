@@ -1,0 +1,11 @@
+﻿Data;Hora Ida;Hora Regresso;Nome Utente;Mobilidade;Local Recolha;Local Destino;Morada Embarque;Regresso (S/N)
+04/12/2026;09:30;11:30;Utente Fictício 25;Sentado;Canelas;Hospital da Prelada;Rua dos Pinheiros 192, 4400-125 Canelas;S
+04/12/2026;10:30;12:30;Utente Fictício 26;Sentado;Oliveira do Douro;Hospital de São João;Rua das Acácias 24, 4400-126 Oliveira do Douro;S
+04/12/2026;11:00;;Utente Fictício 27;Cadeira de rodas;Perosinho;Hospital de São João;Rua do Souto 239, 4400-127 Perosinho;N
+04/12/2026;11:00;13:00;Utente Fictício 28;Sentado;Vilar de Andorinho;Hospital de São João;Rua dos Pinheiros 64, 4400-128 Vilar de Andorinho;S
+04/12/2026;11:30;13:30;Utente Fictício 29;Sentado;Arcozelo;IPO Porto;Rua da Póvoa 140, 4400-129 Arcozelo;S
+04/12/2026;09:00;;Utente Fictício 30;Sentado;Vilar de Andorinho;Hospital Santos Silva;Travessa das Lages 92, 4400-130 Vilar de Andorinho;N
+04/12/2026;12:00;14:00;Utente Fictício 31;Sentado;Madalena;Clínica de Hemodiálise Gaia Sul;Travessa das Lages 150, 4400-131 Madalena;S
+04/12/2026;11:00;13:00;Utente Fictício 32;Sentado;Vilar do Paraíso;Hospital Santos Silva;Rua das Flores 177, 4400-132 Vilar do Paraíso;S
+04/12/2026;11:00;;Utente Fictício 33;Sentado;Grijó;Hospital Santos Silva;Rua das Flores 151, 4400-133 Grijó;N
+04/12/2026;10:30;12:30;Utente Fictício 34;Sentado;Valadares;Hospital de São João;Rua do Souto 75, 4400-134 Valadares;S
