@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RotaCerta — Central</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topo">
+  <h1>RotaCerta <small>Central · distribuição do dia</small></h1>
+  <nav><a href="/" class="ativo">Central</a><a href="/motorista.html">Motorista</a><a href="/direcao.html">Direção</a><a href="/docs">API</a></nav>
+</header>
+<main class="grelha">
+  <div class="coluna">
+    <section class="cartao" id="passo1">
+      <h2><span class="n">1</span>Importar listagem</h2>
+      <div class="linha">
+        <select id="fonte" aria-label="Fonte do ficheiro"><option value="sgtd">SGTD</option><option value="decimal">Decimal</option></select>
+        <input type="file" id="ficheiro" accept=".csv" aria-label="Ficheiro da listagem">
+        <button class="prim" id="btnImportar">Importar</button>
+      </div>
+      <p class="dica">Sem ficheiro à mão? <button class="mini" id="btnExemplo">Usar o ficheiro de exemplo</button></p>
+      <div id="msgImportar"></div>
+      <div class="linha" style="margin-top:8px"><label for="listagem">Listagem ativa</label><select id="listagem"></select></div>
+    </section>
+
+    <section class="cartao" id="passo2">
+      <h2><span class="n">2</span>Horários e viaturas do dia</h2>
+      <table><thead><tr><th>Motorista</th><th>Viatura</th><th class="num">Lug.</th><th>Turno</th></tr></thead><tbody id="tabTurnos"></tbody></table>
+      <div class="linha" style="margin-top:8px">
+        <input id="tMotorista" placeholder="Motorista" size="11"><input id="tViatura" placeholder="Viatura" size="7">
+        <input id="tCap" type="number" min="1" value="4" style="width:56px" aria-label="Lugares">
+        <input id="tInicio" type="time" value="08:00" aria-label="Início"><input id="tFim" type="time" value="16:00" aria-label="Fim">
+        <button id="btnTurno">Adicionar</button><button class="mini" id="btnTurnosExemplo">Turnos de exemplo</button>
+      </div>
+      <div id="msgTurnos"></div>
+    </section>
+
+    <section class="cartao" id="passo3">
+      <h2><span class="n">3</span>Moradas por confirmar</h2>
+      <p class="dica">Clique numa morada e arraste o pino amarelo para a casa do utente. Depois carregue em Confirmar.</p>
+      <table><tbody id="tabPontos"></tbody></table>
+      <div id="msgPontos"></div>
+    </section>
+
+    <section class="cartao" id="passo4">
+      <h2><span class="n">4</span>Distribuição automática</h2>
+      <div class="linha"><button class="teal" id="btnDistribuir">Distribuir pelos motoristas</button><span id="estadoDist" class="dica"></span></div>
+      <div id="msgDist"></div>
+      <table style="margin-top:8px"><thead><tr><th>Motorista</th><th>Turno</th><th class="num">Viagens</th><th class="num">Trabalho</th><th class="num">km</th><th>Estado</th></tr></thead><tbody id="tabRotas"></tbody></table>
+      <div id="porAtribuir"></div>
+    </section>
+
+    <section class="cartao" id="passo5" hidden>
+      <h2><span class="n">5</span>Rota de <span id="rotaNome"></span></h2>
+      <div class="cartoes3"><div class="kpi"><small>Viagens</small><strong id="kServ"></strong></div><div class="kpi"><small>Trabalho</small><strong id="kTrab"></strong></div><div class="kpi"><small>km</small><strong id="kKm"></strong></div></div>
+      <ul class="paragens" id="listaParagens" style="margin-top:8px"></ul>
+      <div id="msgRota"></div>
+      <div class="linha" style="margin-top:10px">
+        <button id="btnAprovar" class="prim">Aprovar</button>
+        <button id="btnEnviar" class="teal">Enviar ao motorista</button>
+      </div>
+      <div id="ligacoes"></div>
+    </section>
+  </div>
+  <div id="mapa"></div>
+</main>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/comum.js"></script>
+<script src="js/central.js"></script>
+</body>
+</html>
