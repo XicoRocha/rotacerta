@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RotaCerta — A minha rota</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topo">
+  <h1>RotaCerta <small>A minha rota</small></h1>
+  <nav><a href="/">Central</a><a href="/motorista.html" class="ativo">Motorista</a><a href="/direcao.html">Direção</a></nav>
+</header>
+<main class="grelha">
+  <div class="coluna">
+    <section class="cartao">
+      <div class="linha">
+        <select id="motorista" aria-label="Motorista"></select>
+        <input type="date" id="data" value="2026-12-04" aria-label="Data">
+        <button class="prim" id="btnAbrir">Abrir</button>
+      </div>
+      <div id="msg"></div>
+    </section>
+    <section class="cartao" id="cartaoRota" hidden>
+      <h2 id="titulo"></h2>
+      <div class="linha">
+        <button id="btnNavegar" class="teal">▶ Navegar</button>
+        <button id="btnLista">Só lista</button>
+      </div>
+      <p class="dica" id="dicaModo"></p>
+      <div id="trocos"></div>
+      <ul class="paragens" id="listaParagens"></ul>
+    </section>
+  </div>
+  <div id="mapa"></div>
+</main>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/comum.js"></script>
+<script src="js/motorista.js"></script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+// Ecrã da central: importar → horários → moradas → distribuir → ajustar, aprovar e enviar
+const mapa = criarMapa("mapa");
+const camada = mapa ? L.layerGroup().addTo(mapa) : null;
+let listagemAtual = null, dataAtual = null, rotasAtuais = [], rotaAtual = null;
+
+// ---------- 1. importar (US01, US02)
+async function carregarListagens(selecionar) {
+  const ls = await api("/api/listagens");
+  $("#listagem").innerHTML = ls.map((l) => `<option value="${l.id}">#${l.id} · ${l.fonte.toUpperCase()} · ${l.data} · ${l.n_servicos} serviços</option>`).join("");
+  if (!ls.length) return;
+  $("#listagem").value = selecionar || ls[0].id;
+  await escolherListagem();
+}
+async function escolherListagem() {
+  listagemAtual = Number($("#listagem").value);
+  const l = await api(`/api/listagens/${listagemAtual}`);
+  dataAtual = l.data;
+  $("#passo1").classList.add("feito");
+  await Promise.all([carregarTurnos(), carregarPontos(), carregarRotas()]);
+}
+async function importar(exemplo) {
+  try {
+    let r;
+    if (exemplo) {
+      r = await api(`/api/listagens/exemplo?fonte=${$("#fonte").value}`, { method: "POST" });
+    } else {
+      const f = $("#ficheiro").files[0];
+      if (!f) return mensagem($("#msgImportar"), "Escolha primeiro um ficheiro CSV.", "aviso");
+      const fd = new FormData();
+      fd.append("ficheiro", f); fd.append("fonte", $("#fonte").value);
+      r = await api("/api/listagens", { method: "POST", body: fd });
+    }
+    mensagem($("#msgImportar"), r.duplicada ? `Este ficheiro já tinha sido importado (listagem #${r.id}). Nada foi duplicado.`
+      : `Importados ${r.n_servicos} serviços (${r.n_pernas} viagens de ida e retorno). Moradas por confirmar: ${r.moradas_por_confirmar}.`, r.duplicada ? "aviso" : "ok");
+    await carregarListagens(r.id);
+  } catch (e) { mensagem($("#msgImportar"), e.message, "erro"); }
+}
+$("#btnImportar").onclick = () => importar(false);
+$("#btnExemplo").onclick = () => importar(true);
+$("#listagem").onchange = escolherListagem;
+
+// ---------- 2. horários (US04)
+async function carregarTurnos() {
+  const ts = await api(`/api/turnos?data=${dataAtual}`);
+  $("#tabTurnos").innerHTML = ts.length ? ts.map((t) => `<tr><td>${t.motorista}</td><td>${t.viatura}</td><td class="num">${t.capacidade}</td><td>${t.inicio}–${t.fim}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="dica">Ainda não há horários para ${dataAtual}.</td></tr>`;
+  $("#passo2").classList.toggle("feito", ts.length > 0);
+}
+$("#btnTurno").onclick = async () => {
+  try {
+    await api("/api/turnos", json("POST", { data: dataAtual, motorista: $("#tMotorista").value, viatura: $("#tViatura").value,
+      capacidade: Number($("#tCap").value), inicio: $("#tInicio").value, fim: $("#tFim").value }));
+    mensagem($("#msgTurnos"), "Turno guardado.");
+    await carregarTurnos();
+  } catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }
+};
+$("#btnTurnosExemplo").onclick = async () => {
+  try { const r = await api("/api/turnos/exemplo", { method: "POST" }); mensagem($("#msgTurnos"), `${r.turnos_importados} turnos importados.`); await carregarTurnos(); }
+  catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }
+};
+
+// ---------- 3. moradas (US06)
+let pinoEdicao = null;
+async function carregarPontos() {
+  const ps = await api(`/api/listagens/${listagemAtual}/pontos`);
+  $("#passo3").classList.toggle("feito", ps.length === 0);
+  $("#tabPontos").innerHTML = ps.length ? "" : `<tr><td class="dica">Todas as moradas estão confirmadas.</td></tr>`;
+  ps.forEach((p) => {
+    const tr = document.createElement("tr");
+    tr.className = "clicavel";
+    tr.innerHTML = `<td>${p.nome}</td><td><span class="pilula ${p.confianca}">${p.confianca === "nenhuma" ? "sem localização" : "confiança baixa"}</span></td>`;
+    const td = document.createElement("td");
+    const b = document.createElement("button");
+    b.className = "mini prim"; b.textContent = "Confirmar"; b.disabled = true;
+    td.appendChild(b); tr.appendChild(td);
+    tr.onclick = (ev) => {
+      if (ev.target === b) return;
+      document.querySelectorAll("#tabPontos tr").forEach((x) => x.classList.remove("sel"));
+      document.querySelectorAll("#tabPontos button").forEach((x) => (x.disabled = true));
+      tr.classList.add("sel"); b.disabled = false;
+      if (!mapa) return;
+      const lat = p.lat ?? 41.0961, lon = p.lon ?? -8.6376;
+      camada.clearLayers();
+      pinoEdicao = L.marker([lat, lon], { draggable: true, icon: L.divIcon({ className: "", html: '<div class="pino" style="background:#e0a100">?</div>', iconSize: [26, 26] }) })
+        .bindTooltip(p.nome, { permanent: true, direction: "top", offset: [0, -14] }).addTo(camada);
+      mapa.setView([lat, lon], 16);
+    };
+    b.onclick = async () => {
+      if (!pinoEdicao) return mensagem($("#msgPontos"), "Clique primeiro na morada e posicione o pino no mapa.", "aviso");
+      const { lat, lng } = pinoEdicao.getLatLng();
+      try {
+        await api(`/api/pontos/${p.id}`, json("PATCH", { lat, lon: lng }));
+        mensagem($("#msgPontos"), `Morada confirmada: ${p.nome}. Não voltará a ser pedida.`);
+        pinoEdicao = null; camada.clearLayers();
+        await carregarPontos();
+      } catch (e) { mensagem($("#msgPontos"), e.message, "erro"); }
+    };
+    $("#tabPontos").appendChild(tr);
+  });
+}
+
+// ---------- 4. distribuição (US05, US07)
+async function carregarRotas() {
+  const r = await api(`/api/listagens/${listagemAtual}/rotas`);
+  mostrarRotas(r.rotas, r.por_atribuir);
+}
+function mostrarRotas(rotas, porAtribuir) {
+  rotasAtuais = rotas;
+  $("#passo4").classList.toggle("feito", rotas.length > 0);
+  $("#tabRotas").innerHTML = "";
+  rotas.forEach((r) => {
+    const tr = document.createElement("tr");
+    tr.className = "clicavel" + (rotaAtual && rotaAtual.id === r.id ? " sel" : "");
+    tr.innerHTML = `<td>${r.motorista}</td><td>${r.inicio}–${r.fim}</td><td class="num">${r.n_viagens}</td><td class="num">${minutosParaHoras(r.minutos_trabalho)}</td><td class="num">${r.km}</td><td><span class="pilula ${r.estado}">${r.estado}</span></td>`;
+    tr.onclick = () => abrirRota(r.id);
+    $("#tabRotas").appendChild(tr);
+  });
+  $("#porAtribuir").innerHTML = porAtribuir.length ? `<div class="msg aviso"><b>Por atribuir (${porAtribuir.length}):</b><br>${porAtribuir.map((p) => `${p.utente_ref} (${p.tipo}, ${p.origem} → ${p.destino}): ${p.motivo}`).join("<br>")}</div>` : "";
+}
+$("#btnDistribuir").onclick = async () => {
+  $("#btnDistribuir").disabled = true; $("#estadoDist").textContent = "A calcular…";
+  try {
+    const r = await api(`/api/listagens/${listagemAtual}/distribuir`, json("POST", {}));
+    mostrarRotas(r.rotas, r.por_atribuir);
+    mensagem($("#msgDist"), `Distribuição feita. Diferença de trabalho entre motoristas do mesmo turno: ${r.desequilibrio_min} min (limite ${r.limite_min} min).`, r.dentro_do_limite ? "ok" : "aviso");
+    if (r.rotas.length) abrirRota(r.rotas[0].id);
+  } catch (e) { mensagem($("#msgDist"), e.message, "erro"); }
+  $("#btnDistribuir").disabled = false; $("#estadoDist").textContent = "";
+};
+
+// ---------- 5. rota, ajustes (US10), aprovar e enviar (US11)
+async function abrirRota(id, avisos) {
+  rotaAtual = await api(`/api/rotas/${id}`);
+  $("#passo5").hidden = false;
+  $("#rotaNome").textContent = `${rotaAtual.motorista} · ${rotaAtual.viatura}`;
+  $("#kServ").textContent = rotaAtual.paragens.length / 2;
+  $("#kTrab").textContent = minutosParaHoras(rotaAtual.minutos_trabalho);
+  $("#kKm").textContent = rotaAtual.km;
+  listaParagens($("#listaParagens"), rotaAtual, (caixa, p, i) => {
+    const sobe = Object.assign(document.createElement("button"), { className: "mini", textContent: "▲", title: "Subir" });
+    const desce = Object.assign(document.createElement("button"), { className: "mini", textContent: "▼", title: "Descer" });
+    sobe.onclick = () => mover(i, -1); desce.onclick = () => mover(i, 1);
+    sobe.disabled = i === 0; desce.disabled = i === rotaAtual.paragens.length - 1;
+    caixa.append(sobe, desce);
+    if (p.acao === "recolha") {
+      const sel = document.createElement("select");
+      sel.className = "mini"; sel.title = "Passar para outro motorista";
+      sel.innerHTML = `<option value="">⇄</option>` + rotasAtuais.filter((r) => r.id !== rotaAtual.id).map((r) => `<option value="${r.turno_id}">${r.motorista}</option>`).join("");
+      sel.onchange = () => sel.value && trocar(p.perna_id, Number(sel.value));
+      caixa.appendChild(sel);
+    }
+  });
+  mensagem($("#msgRota"), avisos && avisos.length ? "Atenção: " + avisos.join("; ") : "", "aviso");
+  $("#ligacoes").innerHTML = "";
+  desenharRota(mapa, camada, rotaAtual);
+  document.querySelectorAll("#tabRotas tr").forEach((tr, k) => tr.classList.toggle("sel", rotasAtuais[k] && rotasAtuais[k].id === id));
+}
+async function mover(i, d) {
+  const ids = rotaAtual.paragens.map((p) => p.id);
+  [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+  try {
+    const r = await api(`/api/rotas/${rotaAtual.id}`, json("PATCH", { paragens: ids }));
+    await carregarRotas(); await abrirRota(r.id, r.avisos);
+  } catch (e) { mensagem($("#msgRota"), e.message, "erro"); }
+}
+async function trocar(pernaId, turnoId) {
+  try {
+    const r = await api(`/api/pernas/${pernaId}`, json("PATCH", { turno_id: turnoId }));
+    mostrarRotas(r.rotas, r.por_atribuir);
+    await abrirRota(rotaAtual.id);
+    mensagem($("#msgRota"), "Serviço passado para o outro motorista; as duas rotas foram reordenadas.");
+  } catch (e) { mensagem($("#msgRota"), e.message, "erro"); await abrirRota(rotaAtual.id); }
+}
+$("#btnAprovar").onclick = async () => {
+  await api(`/api/rotas/${rotaAtual.id}`, json("PATCH", { estado: "aprovada" }));
+  await carregarRotas(); await abrirRota(rotaAtual.id);
+  mensagem($("#msgRota"), "Rota aprovada.");
+};
+$("#btnEnviar").onclick = async () => {
+  try {
+    const r = await api(`/api/rotas/${rotaAtual.id}/ligacao`, { method: "POST" });
+    await carregarRotas(); await abrirRota(rotaAtual.id);
+    const urlLista = location.origin + r.url_lista;
+    $("#ligacoes").innerHTML = `<div class="msg ok">Ligação pronta para ${r.motorista}:<br>
+      <a href="${r.url_lista}" target="_blank">${urlLista}</a><br>
+      Navegação direta: ${r.ligacoes_navegacao.map((u, k) => `<a href="${u}" target="_blank">troço ${k + 1}</a>`).join(" · ")}</div>`;
+  } catch (e) { mensagem($("#msgRota"), e.message, "erro"); }
+};
+
+carregarListagens().catch((e) => mensagem($("#msgImportar"), e.message, "erro"));
