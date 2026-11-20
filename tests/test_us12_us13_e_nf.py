@@ -40,7 +40,7 @@ def test_NF01_distribuicao_de_um_dia_em_menos_de_60_segundos(cliente):
     assert time.time() - t < 60
 
 
-def test_NF02_osrm_indisponivel_usa_calculo_local(monkeypatch):
+def test_OSRM_indisponivel_usa_calculo_local(monkeypatch):
     monkeypatch.setattr(distancias.config, "OSRM_URL", "http://127.0.0.1:9")   # porta fechada
     distancias._cache.clear()
     km, mins = distancias.matriz([(41.10, -8.60), (41.18, -8.60)])
