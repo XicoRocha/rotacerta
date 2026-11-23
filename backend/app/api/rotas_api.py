@@ -71,7 +71,8 @@ async def importar(ficheiro: UploadFile = File(...), fonte: str = Form(...), dat
 
 @router.post("/listagens/exemplo", status_code=201)
 def importar_exemplo(fonte: str = "sgtd", con=Depends(get_con)):
-    nome = {"sgtd": "sgtd_2026-12-04.csv", "decimal": "decimal_2026-12-04.csv"}.get(fonte)
+    nome = {"sgtd": "sgtd_2026-12-04.csv", "decimal": "decimal_2026-12-04.csv",
+            "pdf": "listagem_transportados_2026-12-04.pdf"}.get(fonte)
     if not nome:
         raise HTTPException(400, {"mensagem": "fonte inválida"})
     return _executar(s.importar_listagem, con, (PASTA_EXEMPLOS / nome).read_bytes(), fonte, nome)

@@ -23,12 +23,22 @@ PONTOS_FIXOS = {
     "Clínica de Hemodiálise Gaia Sul": (41.0900, -8.6050),
 }
 
+# Outros nomes do mesmo ponto fixo, tal como aparecem nas listagens
+ALIASES = {
+    "Hosp. S. João": "Hospital de São João",
+    "Hospital S. João": "Hospital de São João",
+    "CHVNG Unidade I (Gaia I)": "Hospital Santos Silva",
+    "CHVNG Unidade I": "Hospital Santos Silva",
+}
+
 # Centros aproximados das freguesias de Vila Nova de Gaia usadas nos dados de exemplo
 FREGUESIAS = {
     "Arcozelo": (41.0630, -8.6330), "Canelas": (41.0797, -8.6015), "Canidelo": (41.1260, -8.6440),
     "Grijó": (41.0300, -8.5800), "Gulpilhares": (41.0820, -8.6430), "Madalena": (41.1110, -8.6495),
     "Mafamude": (41.1250, -8.6090), "Oliveira do Douro": (41.1170, -8.5850), "Pedroso": (41.0700, -8.5600),
     "Perosinho": (41.0640, -8.5920), "Serzedo": (41.0530, -8.6100), "Valadares": (41.0930, -8.6330),
+    "Santa Marinha": (41.1360, -8.6150), "Afurada": (41.1430, -8.6460), "Avintes": (41.1080, -8.5520),
+    "São Félix da Marinha": (41.0350, -8.6380),
     "Vilar de Andorinho": (41.1020, -8.5790), "Vilar do Paraíso": (41.1130, -8.6270),
 }
 
@@ -51,6 +61,9 @@ class Localizacao:
 def ponto_fixo(texto: str) -> Optional[str]:
     """Devolve o nome do ponto fixo se o texto corresponder a um hospital/clínica conhecido."""
     alvo = normalizar(texto)
+    for alias, nome in ALIASES.items():
+        if normalizar(alias) == alvo:
+            return nome
     for nome in PONTOS_FIXOS:
         if normalizar(nome) == alvo or normalizar(nome) in alvo:
             return nome

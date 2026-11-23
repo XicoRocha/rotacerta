@@ -15,6 +15,11 @@ class ServicoImportado:
     hora_retorno: Optional[int]
     tem_retorno: bool
     mobilidade: str = "sentado"  # sentado | cadeira | maca
+    acompanhante: bool = False   # o acompanhante ocupa um lugar na viatura
+    # Na listagem em PDF a origem/destino é a freguesia (casa) ou a instituição.
+    # None = decidir pelo texto (CSV); True/False = já decidido pelo leitor.
+    origem_e_casa: Optional[bool] = None
+    destino_e_casa: Optional[bool] = None
 
 
 @dataclass

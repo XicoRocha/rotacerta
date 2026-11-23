@@ -25,13 +25,16 @@ async function importar(exemplo) {
       r = await api(`/api/listagens/exemplo?fonte=${$("#fonte").value}`, { method: "POST" });
     } else {
       const f = $("#ficheiro").files[0];
-      if (!f) return mensagem($("#msgImportar"), "Escolha primeiro um ficheiro CSV.", "aviso");
+      if (!f) return mensagem($("#msgImportar"), "Escolha primeiro o ficheiro da listagem (CSV ou PDF).", "aviso");
       const fd = new FormData();
       fd.append("ficheiro", f); fd.append("fonte", $("#fonte").value);
       r = await api("/api/listagens", { method: "POST", body: fd });
     }
+    const avisos = (r.avisos || []).length
+      ? `\nAtenção (${r.avisos.length}):\n` + r.avisos.map((a) => "• " + a).join("\n") : "";
     mensagem($("#msgImportar"), r.duplicada ? `Este ficheiro já tinha sido importado (listagem #${r.id}). Nada foi duplicado.`
-      : `Importados ${r.n_servicos} serviços (${r.n_pernas} viagens de ida e retorno). Moradas por confirmar: ${r.moradas_por_confirmar}.`, r.duplicada ? "aviso" : "ok");
+      : `Importados ${r.n_servicos} serviços (${r.n_pernas} viagens de ida e retorno). Moradas por confirmar: ${r.moradas_por_confirmar}.${avisos}`,
+      r.duplicada ? "aviso" : r.avisos && r.avisos.length ? "aviso" : "ok");
     await carregarListagens(r.id);
   } catch (e) { mensagem($("#msgImportar"), e.message, "erro"); }
 }
@@ -68,7 +71,8 @@ async function carregarPontos() {
   ps.forEach((p) => {
     const tr = document.createElement("tr");
     tr.className = "clicavel";
-    tr.innerHTML = `<td>${p.nome}</td><td><span class="pilula ${p.confianca}">${p.confianca === "nenhuma" ? "sem localização" : "confiança baixa"}</span></td>`;
+    const nv = p.n_viagens > 1 ? ` <span class="dica">· ${p.n_viagens} viagens</span>` : "";
+    tr.innerHTML = `<td>${p.nome}${nv}</td><td><span class="pilula ${p.confianca}">${p.confianca === "nenhuma" ? "sem localização" : "confiança baixa"}</span></td>`;
     const td = document.createElement("td");
     const b = document.createElement("button");
     b.className = "mini prim"; b.textContent = "Confirmar"; b.disabled = true;

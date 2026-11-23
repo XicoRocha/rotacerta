@@ -14,8 +14,8 @@ ESPERA_MAX_RETORNO = 60  # recolher no máximo 60 min depois da hora de retorno
 
 
 def gerar_pernas(s: ServicoImportado) -> list:
-    origem_fixa = e_ponto_fixo(s.origem)
-    destino_fixo = e_ponto_fixo(s.destino)
+    origem_fixa = (not s.origem_e_casa) if s.origem_e_casa is not None else e_ponto_fixo(s.origem)
+    destino_fixo = (not s.destino_e_casa) if s.destino_e_casa is not None else e_ponto_fixo(s.destino)
     # a casa do utente é sempre a morada de embarque
     local_origem = s.origem if origem_fixa else s.morada_embarque
     local_destino = s.destino if destino_fixo else s.morada_embarque

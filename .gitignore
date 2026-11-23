@@ -17,6 +17,9 @@ dados_reais/
 *.xlsx
 *.xls
 *_real.csv
+*_real.pdf
+postback*.pdf
+/*.pdf
 
 # ficheiros temporários do Word
 ~$*

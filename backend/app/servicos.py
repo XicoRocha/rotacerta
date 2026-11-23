@@ -12,6 +12,7 @@ from . import config
 from .dominio.distribuicao import distribuir, ordenar_rota
 from .dominio.distancias import km_estrada, minutos_viagem
 from .dominio.geocodificacao import PONTOS_FIXOS, localizar, normalizar
+from .dominio.leitor_pdf import e_pdf, ler_listagem_pdf
 from .dominio.leitores import ErroImportacao, ler_hora, ler_listagem
 from .dominio.ligacoes import ligacoes_navegacao
 from .dominio.modelos import ErroLinha, Local, PernaParaOtimizar, TurnoParaOtimizar
@@ -63,11 +64,14 @@ def carregar_moradas_confirmadas(con, conteudo: bytes) -> int:
 
 
 def pontos_por_confirmar(con, listagem_id):
+    # primeiro os locais sem localização e os que afetam mais viagens (ex.: uma clínica)
     linhas = con.execute("""
-        SELECT DISTINCT p.* FROM ponto p
+        SELECT p.*, COUNT(DISTINCT e.id) AS n_viagens FROM ponto p
         JOIN perna e ON p.id IN (e.recolha_ponto_id, e.entrega_ponto_id)
         JOIN servico s ON s.id = e.servico_id
-        WHERE s.listagem_id = ? AND p.confirmado = 0 ORDER BY p.nome""", (listagem_id,)).fetchall()
+        WHERE s.listagem_id = ? AND p.confirmado = 0
+        GROUP BY p.id
+        ORDER BY (p.confianca = 'nenhuma') DESC, n_viagens DESC, p.nome""", (listagem_id,)).fetchall()
     return [dict(l) for l in linhas]
 
 
@@ -98,8 +102,17 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
         r = resumo_listagem(con, existente["id"])
         r["duplicada"] = True
         return r
-    servicos = ler_listagem(conteudo, fonte)   # lança ErroImportacao com linha e campo
-    data = data or _data_do_ficheiro(conteudo)
+    avisos = []
+    if e_pdf(conteudo):
+        # "Listagem de Transportados" em PDF (software da Decimal)
+        servicos, data_pdf, avisos = ler_listagem_pdf(conteudo)
+        fonte = "sgtd" if fonte == "sgtd" else "decimal"   # o PDF sai do software da Decimal
+        data = data or data_pdf or date.today().isoformat()
+    else:
+        if fonte == "pdf":
+            raise ErroImportacao([ErroLinha(0, "ficheiro", "escolheu 'Listagem PDF' mas o ficheiro não é um PDF")])
+        servicos = ler_listagem(conteudo, fonte)   # lança ErroImportacao com linha e campo
+        data = data or _data_do_ficheiro(conteudo)
     try:
         cur = con.execute("INSERT INTO listagem (data, fonte, ficheiro, hash_ficheiro) VALUES (?,?,?,?)",
                           (data, fonte, nome_ficheiro, h))
@@ -116,13 +129,14 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
                                recolha_min, recolha_max, entrega_min, entrega_max, carga)
                                VALUES (?,?,?,?,?,?,?,?,?)""",
                             (sid, p.tipo, rec["id"], ent["id"], p.recolha_min, p.recolha_max,
-                             p.entrega_min, p.entrega_max, CARGA.get(s.mobilidade, 1)))
+                             p.entrega_min, p.entrega_max, CARGA.get(s.mobilidade, 1) + int(s.acompanhante)))
         con.commit()
     except Exception:
         con.rollback()
         raise
     r = resumo_listagem(con, listagem_id)
     r["duplicada"] = False
+    r["avisos"] = avisos
     return r
 
 
