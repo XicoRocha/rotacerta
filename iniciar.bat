@@ -6,7 +6,7 @@ if not exist .venv\Scripts\python.exe (
   py -3 -m venv .venv || python -m venv .venv
 )
 call .venv\Scripts\activate.bat
-python -c "import fastapi, uvicorn, ortools, multipart" 2>nul || (
+python -c "import fastapi, uvicorn, ortools, multipart, pdfplumber" 2>nul || (
   echo A instalar as dependencias...
   python -m pip install --upgrade pip
   pip install -r requirements.txt || goto erro
