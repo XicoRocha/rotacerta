@@ -4,7 +4,7 @@
 
 Projeto da UC **Laboratório de Programação [22356]** — Licenciatura em Engenharia Informática, ISLA Gaia, 2026/2027.
 
-A central de uma corporação de bombeiros importa a listagem do dia (SGTD ou sistema da Decimal), regista os horários dos motoristas, confirma no mapa as moradas duvidosas e a aplicação **distribui os serviços pelos motoristas de forma equilibrada**, ordena cada rota respeitando as horas de consulta e envia a cada motorista a sua rota — em modo **navegação** ou **só lista**.
+A central de uma corporação de bombeiros importa a listagem do dia (SGTD ou sistema da Decimal, em CSV ou na **"Listagem de Transportados" em PDF**), regista os horários dos motoristas, confirma no mapa as moradas duvidosas e a aplicação **distribui os serviços pelos motoristas de forma equilibrada**, ordena cada rota respeitando as horas de consulta e envia a cada motorista a sua rota — em modo **navegação** ou **só lista**.
 
 ## Equipa
 
@@ -39,12 +39,17 @@ python -m uvicorn backend.app.main:app --reload
 | http://localhost:8000/docs | Documentação da API (OpenAPI/Swagger) |
 
 ### Demonstração em 1 minuto
-1. Central → **Usar o ficheiro de exemplo** (SGTD) → **Turnos de exemplo**.
+1. Central → escolher a fonte (SGTD, Decimal ou **Listagem de Transportados (PDF)**) → **Usar o ficheiro de exemplo** → **Turnos de exemplo**.
 2. Confirmar as 3 moradas (clicar, arrastar o pino, **Confirmar**).
 3. **Distribuir pelos motoristas** → abrir uma rota → **Aprovar** → **Enviar ao motorista**.
 4. Abrir a ligação do motorista; experimentar **Navegar** e **Só lista**. Ver o **Resumo diário** da direção.
 
 A base de dados (`rotacerta.db`) é criada automaticamente. Para recomeçar a demo, apague esse ficheiro.
+
+### Importar a listagem real em PDF
+Escolha **Listagem de Transportados (PDF)** e selecione o PDF exportado do software da Decimal. O nome e o telefone dos utentes **não são guardados** (só um pseudónimo).
+Na primeira vez, as clínicas que a aplicação ainda não conhece aparecem em "moradas por confirmar" (ordenadas pelo número de viagens): confirme-as uma vez no mapa e ficam memorizadas.
+**Nunca coloque PDFs reais dentro da pasta do projeto** — o `.gitignore` bloqueia-os, mas o mais seguro é guardá-los fora.
 
 ## Testes
 
@@ -63,7 +68,8 @@ rotacerta/
 │   ├── api/rotas_api.py        # INTERFACE: endpoints REST (FastAPI)
 │   ├── servicos.py             # LÓGICA: casos de uso (junta domínio e dados)
 │   ├── dominio/                # LÓGICA: regras puras, testáveis isoladamente
-│   │   ├── leitores.py         #   US01/US02 ficheiros SGTD e Decimal -> formato interno
+│   │   ├── leitores.py         #   US01/US02 ficheiros CSV do SGTD e da Decimal -> formato interno
+│   │   ├── leitor_pdf.py       #   US01/US02 "Listagem de Transportados" em PDF -> formato interno
 │   │   ├── pernas.py           #   US03 regras de ida e retorno
 │   │   ├── geocodificacao.py   #   US06 pontos fixos, cache de moradas, freguesias
 │   │   ├── distancias.py       #   matriz de distâncias/tempos (local ou OSRM) com cache
