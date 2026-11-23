@@ -20,6 +20,7 @@ function mensagem(el, texto, tipo = "ok") {
   if (!texto) return;
   const d = document.createElement("div");
   d.className = `msg ${tipo}`;
+  d.style.whiteSpace = "pre-line";
   d.textContent = texto;
   el.appendChild(d);
 }
