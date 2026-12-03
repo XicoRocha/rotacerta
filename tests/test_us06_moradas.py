@@ -48,3 +48,19 @@ def test_US06_coordenadas_fora_de_portugal_sao_recusadas(cliente):
     p = cliente.get("/api/listagens/1/pontos").json()[0]
     r = cliente.patch(f"/api/pontos/{p['id']}", json={"lat": 48.85, "lon": 2.35})
     assert r.status_code == 400
+
+
+def test_US06_instituicoes_da_listagem_real_sao_pontos_fixos():
+    from backend.app.dominio.geocodificacao import localizar
+    for nome in ("I.P.O Porto", "Clinica Hemo-Atlântico", "Clinica Nephrocare", "Hosp. S. João"):
+        assert localizar(nome, {}).confianca == "alta", nome
+
+
+def test_US06_clinica_acrescentada_a_tabela_deixa_de_estar_por_confirmar():
+    from backend.app.dados.bd import ligar
+    from backend.app.servicos import atualizar_pontos_fixos
+    con = ligar(":memory:")
+    con.execute("INSERT INTO ponto (tipo, nome, chave, confianca, confirmado) VALUES ('casa', 'I.P.O Porto', 'i.p.o porto', 'nenhuma', 0)")
+    assert atualizar_pontos_fixos(con) == 1
+    p = con.execute("SELECT * FROM ponto").fetchone()
+    assert p["confirmado"] == 1 and p["confianca"] == "alta" and p["lat"] is not None

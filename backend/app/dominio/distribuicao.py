@@ -118,20 +118,27 @@ def _motivo(p, turnos):
     return "não cabe em nenhuma rota sem atrasar outros serviços"
 
 
+def partes_justas(rotas, turnos) -> dict:
+    """Parte justa de cada motorista: o trabalho total dividido na proporção das horas de turno.
+    Um motorista de 8 h deve ter o dobro do trabalho de um de 4 h; dois do mesmo turno, o mesmo."""
+    total = sum(r.minutos_trabalho for r in rotas)
+    horas = {t.id: max(1, t.fim - t.inicio) for t in turnos}
+    soma = sum(horas.values())
+    return {t.id: total * horas[t.id] / soma for t in turnos}
+
+
 def desequilibrio(rotas, turnos) -> int:
-    """Maior diferença de trabalho (min) entre motoristas do mesmo turno (mesmo início e fim)."""
-    grupos = {}
-    por_id = {t.id: t for t in turnos}
-    for r in rotas:
-        t = por_id[r.turno_id]
-        grupos.setdefault((t.inicio, t.fim), []).append(r.minutos_trabalho)
-    return max((max(g) - min(g) for g in grupos.values() if len(g) > 1), default=0)
+    """Maior diferença (min) entre o trabalho de um motorista e a sua parte justa."""
+    partes = partes_justas(rotas, turnos)
+    trabalho = {r.turno_id: r.minutos_trabalho for r in rotas}
+    return round(max((abs(trabalho.get(t.id, 0) - partes[t.id]) for t in turnos), default=0))
 
 
 def distribuir(pernas, turnos, deposito=None, limite=None, tempo_s=None) -> ResultadoDistribuicao:
     deposito = deposito or (config.QUARTEL["lat"], config.QUARTEL["lon"])
     limite = config.LIMITE_DESEQUILIBRIO_MIN if limite is None else limite
-    tempo_s = config.TEMPO_MAX_OTIMIZACAO_S if tempo_s is None else tempo_s
+    if tempo_s is None:   # dias grandes precisam de mais tempo para equilibrar (máx. 30 s, NF01 < 60 s)
+        tempo_s = max(config.TEMPO_MAX_OTIMIZACAO_S, min(30, 0.15 * len(pernas)))
     if not turnos:
         return ResultadoDistribuicao([], [(p.id, "não há motoristas de serviço") for p in pernas], 0, True)
     if not pernas:
@@ -143,23 +150,16 @@ def distribuir(pernas, turnos, deposito=None, limite=None, tempo_s=None) -> Resu
         return ResultadoDistribuicao([RotaResultado(t.id) for t in turnos],
                                      [(p.id, _motivo(p, turnos)) for p in pernas], 0, True)
     rotas, visitadas = primeira
-    # Passagens seguintes: limitar o trabalho de cada motorista à média do seu turno + metade do limite,
+    # Passagens seguintes: limitar o trabalho de cada motorista à sua parte justa + metade do limite,
     # apertando o alvo enquanto o desequilíbrio estiver acima do limite (no máximo 3 tentativas).
+    # Assim o trabalho passa de quem tem a mais para quem tem a menos, mesmo com turnos diferentes.
     melhor = (desequilibrio(rotas, turnos), rotas, visitadas)
     folga = limite // 2
     for _ in range(3):
         if melhor[0] <= limite or len(turnos) < 2:
             break
-        por_id = {t.id: t for t in turnos}
-        grupos = {}
-        for r in melhor[1]:
-            t = por_id[r.turno_id]
-            grupos.setdefault((t.inicio, t.fim), []).append(r.minutos_trabalho)
-        alvos = {}
-        for r in melhor[1]:
-            t = por_id[r.turno_id]
-            g = grupos[(t.inicio, t.fim)]
-            alvos[t.id] = max(0, math.ceil(sum(g) / len(g)) + folga)
+        partes = partes_justas(melhor[1], turnos)
+        alvos = {t.id: max(0, math.ceil(partes[t.id]) + folga) for t in turnos}
         nova = _resolver(pernas, turnos, deposito, alvos, tempo_s / 3)
         if nova is not None and len(nova[1]) >= len(melhor[2]):
             d = desequilibrio(nova[0], turnos)

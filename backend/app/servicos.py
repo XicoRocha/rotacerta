@@ -11,7 +11,7 @@ from datetime import date
 from . import config
 from .dominio.distribuicao import distribuir, ordenar_rota
 from .dominio.distancias import km_estrada, minutos_viagem
-from .dominio.geocodificacao import PONTOS_FIXOS, localizar, normalizar
+from .dominio.geocodificacao import PONTOS_FIXOS, localizar, normalizar, ponto_fixo
 from .dominio.leitor_pdf import e_pdf, ler_listagem_pdf
 from .dominio.leitores import ErroImportacao, ler_hora, ler_listagem
 from .dominio.ligacoes import ligacoes_navegacao
@@ -45,6 +45,21 @@ def obter_ponto(con, texto):
         "INSERT INTO ponto (tipo, nome, chave, lat, lon, confianca, confirmado) VALUES (?,?,?,?,?,?,?)",
         (loc.tipo, loc.nome, chave, loc.lat, loc.lon, loc.confianca, 1 if loc.tipo == "fixo" else 0))
     return con.execute("SELECT * FROM ponto WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+
+def atualizar_pontos_fixos(con) -> int:
+    """Locais ainda por confirmar que entretanto passaram a ser pontos fixos conhecidos
+    (ex.: uma clínica acrescentada à tabela) ficam com as coordenadas da tabela."""
+    n = 0
+    for p in con.execute("SELECT id, nome FROM ponto WHERE confirmado = 0").fetchall():
+        nome = ponto_fixo(p["nome"])
+        if nome:
+            lat, lon = PONTOS_FIXOS[nome]
+            con.execute("UPDATE ponto SET tipo='fixo', lat=?, lon=?, confianca='alta', confirmado=1 WHERE id=?",
+                        (lat, lon, p["id"]))
+            n += 1
+    con.commit()
+    return n
 
 
 def carregar_moradas_confirmadas(con, conteudo: bytes) -> int:

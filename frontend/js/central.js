@@ -132,11 +132,11 @@ function mostrarRotas(rotas, porAtribuir) {
   $("#porAtribuir").innerHTML = porAtribuir.length ? `<div class="msg aviso"><b>Por atribuir (${porAtribuir.length}):</b><br>${porAtribuir.map((p) => `${p.utente_ref} (${p.tipo}, ${p.origem} → ${p.destino}): ${p.motivo}`).join("<br>")}</div>` : "";
 }
 $("#btnDistribuir").onclick = async () => {
-  $("#btnDistribuir").disabled = true; $("#estadoDist").textContent = "A calcular…";
+  $("#btnDistribuir").disabled = true; $("#estadoDist").textContent = "A calcular… (num dia grande pode demorar até 30 s)";
   try {
     const r = await api(`/api/listagens/${listagemAtual}/distribuir`, json("POST", {}));
     mostrarRotas(r.rotas, r.por_atribuir);
-    mensagem($("#msgDist"), `Distribuição feita. Diferença de trabalho entre motoristas do mesmo turno: ${r.desequilibrio_min} min (limite ${r.limite_min} min).`, r.dentro_do_limite ? "ok" : "aviso");
+    mensagem($("#msgDist"), `Distribuição feita. Maior diferença entre o trabalho de um motorista e a sua parte justa (proporcional às horas de turno): ${r.desequilibrio_min} min (limite ${r.limite_min} min).` + (r.dentro_do_limite ? "" : " Os horários das consultas não deixam equilibrar mais: veja quem tem trabalho a mais e troque serviços."), r.dentro_do_limite ? "ok" : "aviso");
     if (r.rotas.length) abrirRota(r.rotas[0].id);
   } catch (e) { mensagem($("#msgDist"), e.message, "erro"); }
   $("#btnDistribuir").disabled = false; $("#estadoDist").textContent = "";

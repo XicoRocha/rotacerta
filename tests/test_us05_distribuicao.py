@@ -44,3 +44,21 @@ def test_US05_servico_impossivel_fica_por_atribuir_com_motivo():
     perna_noite = PernaParaOtimizar(1, casa, hosp, entrega_min=21 * 60, entrega_max=22 * 60)
     resultado = distribuir([perna_noite], [TurnoParaOtimizar(1, 8 * 60, 16 * 60, 4)], tempo_s=1)
     assert resultado.por_atribuir == [(1, "fora do horário de todos os motoristas")]
+
+
+def test_US05_turnos_diferentes_todos_recebem_trabalho(dia_distribuido):
+    """Equilíbrio entre turnos diferentes: o trabalho é repartido na proporção das horas de turno,
+    por isso nenhum motorista de serviço fica sem viagens (antes, o turno 12:00–20:00 ficava a zero)."""
+    _, r = dia_distribuido
+    assert all(rota["n_viagens"] > 0 for rota in r["rotas"])
+
+
+def test_US05_parte_justa_proporcional_as_horas_de_turno():
+    from backend.app.dominio.distribuicao import desequilibrio, partes_justas
+    from backend.app.dominio.modelos import RotaResultado, TurnoParaOtimizar
+    turnos = [TurnoParaOtimizar(1, 8 * 60, 16 * 60, 4), TurnoParaOtimizar(2, 8 * 60, 12 * 60, 4)]
+    rotas = [RotaResultado(1, [], 0, 200), RotaResultado(2, [], 0, 100)]
+    assert partes_justas(rotas, turnos) == {1: 200, 2: 100}     # 8 h faz o dobro de 4 h
+    assert desequilibrio(rotas, turnos) == 0
+    rotas = [RotaResultado(1, [], 0, 300), RotaResultado(2, [], 0, 0)]
+    assert desequilibrio(rotas, turnos) == 100                  # quem ficou a zero devia ter 100 min
