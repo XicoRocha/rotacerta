@@ -206,6 +206,21 @@ def listar_turnos(con, data):
     return [{**dict(l), "inicio": hhmm(l["inicio"]), "fim": hhmm(l["fim"])} for l in linhas]
 
 
+def apagar_turno(con, turno_id):
+    """Apaga um turno registado por engano. As rotas ainda propostas desse turno são removidas
+    (é preciso distribuir de novo); se a rota já foi aprovada ou enviada, o turno não pode ser apagado."""
+    if not con.execute("SELECT 1 FROM turno WHERE id=?", (turno_id,)).fetchone():
+        raise ErroNegocio("turno não encontrado", 404)
+    if con.execute("SELECT 1 FROM rota WHERE turno_id=? AND estado IN ('aprovada', 'enviada')", (turno_id,)).fetchone():
+        raise ErroNegocio("a rota deste motorista já foi aprovada ou enviada: não é possível apagar o turno", 409)
+    rotas = con.execute("SELECT COUNT(*) FROM rota WHERE turno_id=?", (turno_id,)).fetchone()[0]
+    con.execute("DELETE FROM paragem WHERE rota_id IN (SELECT id FROM rota WHERE turno_id=?)", (turno_id,))
+    con.execute("DELETE FROM rota WHERE turno_id=?", (turno_id,))
+    con.execute("DELETE FROM turno WHERE id=?", (turno_id,))
+    con.commit()
+    return {"apagado": turno_id, "rotas_removidas": rotas}
+
+
 # ---------------------------------------------------------------- distribuição (US05, US07)
 def _pernas_da_listagem(con, listagem_id, ids=None):
     sql = """SELECT e.*, r.lat AS r_lat, r.lon AS r_lon, d.lat AS d_lat, d.lon AS d_lon

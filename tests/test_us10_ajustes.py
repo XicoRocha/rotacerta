@@ -70,3 +70,24 @@ def test_US10_troca_que_nao_cabe_no_horario_e_recusada(cliente):
     resp = cliente.patch(f"/api/pernas/{ida_cedo['perna_id']}", json={"turno_id": tarde["turno_id"]})
     assert resp.status_code == 409
     assert "não cabe" in resp.json()["detail"]["mensagem"]
+
+
+def test_US04_apagar_turno_registado_por_engano(cliente):
+    tid = cliente.post("/api/turnos", json={"data": "2026-12-04", "motorista": "Engano", "viatura": "XX-00-XX",
+                                             "capacidade": 4, "inicio": "08:00", "fim": "16:00"}).json()["id"]
+    r = cliente.delete(f"/api/turnos/{tid}")
+    assert r.status_code == 200 and r.json()["rotas_removidas"] == 0
+    assert all(t["id"] != tid for t in cliente.get("/api/turnos?data=2026-12-04").json())
+    assert cliente.delete(f"/api/turnos/{tid}").status_code == 404
+
+
+def test_US04_turno_com_rota_aprovada_nao_pode_ser_apagado(cliente):
+    cliente.post("/api/listagens/exemplo?fonte=pdf")
+    cliente.post("/api/turnos/exemplo")
+    rotas = cliente.post("/api/listagens/1/distribuir", json={}).json()["rotas"]
+    aprovada, proposta = rotas[0], rotas[1]
+    cliente.patch(f"/api/rotas/{aprovada['id']}", json={"estado": "aprovada"})
+    assert cliente.delete(f"/api/turnos/{aprovada['turno_id']}").status_code == 409
+    r = cliente.delete(f"/api/turnos/{proposta['turno_id']}")
+    assert r.status_code == 200 and r.json()["rotas_removidas"] == 1
+    assert all(x["turno_id"] != proposta["turno_id"] for x in cliente.get("/api/listagens/1/rotas").json()["rotas"])

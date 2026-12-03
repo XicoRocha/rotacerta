@@ -45,10 +45,20 @@ $("#listagem").onchange = escolherListagem;
 // ---------- 2. horários (US04)
 async function carregarTurnos() {
   const ts = await api(`/api/turnos?data=${dataAtual}`);
-  $("#tabTurnos").innerHTML = ts.length ? ts.map((t) => `<tr><td>${t.motorista}</td><td>${t.viatura}</td><td class="num">${t.capacidade}</td><td>${t.inicio}–${t.fim}</td></tr>`).join("")
-    : `<tr><td colspan="4" class="dica">Ainda não há horários para ${dataAtual}.</td></tr>`;
+  $("#tabTurnos").innerHTML = ts.length ? ts.map((t) => `<tr><td>${t.motorista}</td><td>${t.viatura}</td><td class="num">${t.capacidade}</td><td>${t.inicio}–${t.fim}</td><td><button style="padding:2px 8px" title="Apagar turno" data-apagar-turno="${t.id}" data-nome="${t.motorista}">✕</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="dica">Ainda não há horários para ${dataAtual}.</td></tr>`;
   $("#passo2").classList.toggle("feito", ts.length > 0);
 }
+$("#tabTurnos").onclick = async (ev) => {
+  const b = ev.target.closest("[data-apagar-turno]");
+  if (!b || !confirm(`Apagar o turno de ${b.dataset.nome}?`)) return;
+  try {
+    const r = await api(`/api/turnos/${b.dataset.apagarTurno}`, { method: "DELETE" });
+    mensagem($("#msgTurnos"), r.rotas_removidas ? "Turno apagado. A rota proposta deste motorista foi removida: distribua de novo." : "Turno apagado.",
+      r.rotas_removidas ? "aviso" : "ok");
+    await carregarTurnos(); await carregarRotas();
+  } catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }
+};
 $("#btnTurno").onclick = async () => {
   try {
     await api("/api/turnos", json("POST", { data: dataAtual, motorista: $("#tMotorista").value, viatura: $("#tViatura").value,
