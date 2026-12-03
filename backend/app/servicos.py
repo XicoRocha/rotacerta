@@ -11,6 +11,7 @@ from datetime import date
 from . import config
 from .dominio.distribuicao import distribuir, ordenar_rota
 from .dominio.distancias import km_estrada, minutos_viagem
+from .config import QUARTEL
 from .dominio.geocodificacao import PONTOS_FIXOS, localizar, normalizar, ponto_fixo
 from .dominio.leitor_pdf import e_pdf, ler_listagem_pdf
 from .dominio.leitores import ErroImportacao, ler_hora, ler_listagem
@@ -90,9 +91,36 @@ def pontos_por_confirmar(con, listagem_id):
     return [dict(l) for l in linhas]
 
 
+def _posicao_aproximada(nome, lat, lon) -> bool:
+    """True se (lat, lon) é só a posição que a aplicação adivinhou (centro da freguesia ou quartel)."""
+    if lat is None or lon is None:
+        return False
+    loc = localizar(nome, {})
+    perto = lambda a, b: b is not None and abs(a - b) < 1e-6
+    if loc.confianca == "baixa" and perto(lat, loc.lat) and perto(lon, loc.lon):
+        return True
+    return perto(lat, QUARTEL["lat"]) and perto(lon, QUARTEL["lon"])
+
+
+def desfazer_confirmacoes_aproximadas(con) -> int:
+    """Moradas confirmadas sem mover o pino ficaram com a posição adivinhada: voltam a ficar por confirmar."""
+    n = 0
+    for p in con.execute("SELECT id, nome, lat, lon FROM ponto WHERE confirmado = 1 AND tipo <> 'fixo'").fetchall():
+        if _posicao_aproximada(p["nome"], p["lat"], p["lon"]):
+            loc = localizar(p["nome"], {})
+            con.execute("UPDATE ponto SET lat=?, lon=?, confianca=?, confirmado=0 WHERE id=?",
+                        (loc.lat, loc.lon, loc.confianca, p["id"]))
+            n += 1
+    con.commit()
+    return n
+
+
 def confirmar_ponto(con, ponto_id, lat, lon):
     if not (36 <= lat <= 43 and -10 <= lon <= -6):
         raise ErroNegocio("coordenadas fora de Portugal continental")
+    linha = con.execute("SELECT nome FROM ponto WHERE id=?", (ponto_id,)).fetchone()
+    if linha and _posicao_aproximada(linha["nome"], lat, lon):
+        raise ErroNegocio("o pino ainda está na posição aproximada: arraste-o para a porta (ou use Procurar) antes de confirmar")
     cur = con.execute("UPDATE ponto SET lat=?, lon=?, confianca='alta', confirmado=1 WHERE id=?",
                       (lat, lon, ponto_id))
     if cur.rowcount == 0:
