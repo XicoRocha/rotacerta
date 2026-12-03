@@ -19,10 +19,13 @@ from .modelos import ParagemResultado, PernaParaOtimizar, ResultadoDistribuicao,
 
 DIA = 24 * 60
 PENALIZACAO_NAO_ATRIBUIDA = 10_000_000   # muito maior do que qualquer custo de distância
+# LOCAL_CHEAPEST_INSERTION distribui melhor pelos motoristas do que PARALLEL (que deixava viaturas paradas)
+ESTRATEGIA = routing_enums_pb2.FirstSolutionStrategy.LOCAL_CHEAPEST_INSERTION
+CUSTO_SPAN = 300                         # por minuto do motorista com mais trabalho (passagens de equilíbrio)
 CUSTO_MINUTO_DESEQUILIBRIO = 1500        # 1 min de trabalho acima do alvo ≈ 1,5 km de distância extra
 
 
-def _resolver(pernas, turnos, deposito, alvos, tempo_s):
+def _resolver(pernas, turnos, deposito, alvos, tempo_s, minimos=None):
     pontos = [deposito]
     for p in pernas:
         pontos += [(p.recolha.lat, p.recolha.lon), (p.entrega.lat, p.entrega.lon)]
@@ -49,12 +52,19 @@ def _resolver(pernas, turnos, deposito, alvos, tempo_s):
     modelo.AddDimension(cb_tempo, 0, DIA, True, "Trabalho")
     tempo = modelo.GetDimensionOrDie("Tempo")
     trabalho = modelo.GetDimensionOrDie("Trabalho")
+    if alvos is not None:
+        # nas passagens de equilíbrio, penalizar também quem tem mais trabalho de todos (empurra
+        # serviços para os motoristas com menos, incluindo os que ficaram parados)
+        trabalho.SetGlobalSpanCostCoefficient(CUSTO_SPAN)
 
     for v, t in enumerate(turnos):
         tempo.CumulVar(modelo.Start(v)).SetRange(t.inicio, t.fim)
         tempo.CumulVar(modelo.End(v)).SetRange(t.inicio, t.fim)
         if alvos is not None:
             trabalho.SetCumulVarSoftUpperBound(modelo.End(v), alvos[t.id], CUSTO_MINUTO_DESEQUILIBRIO)
+        if minimos is not None and minimos.get(t.id, 0) > 0:
+            # quem está abaixo da sua parte justa "pede" trabalho (evita motoristas quase parados)
+            trabalho.SetCumulVarSoftLowerBound(modelo.End(v), minimos[t.id], CUSTO_MINUTO_DESEQUILIBRIO)
         modelo.AddVariableMinimizedByFinalizer(tempo.CumulVar(modelo.Start(v)))
         modelo.AddVariableMinimizedByFinalizer(tempo.CumulVar(modelo.End(v)))
 
@@ -81,7 +91,7 @@ def _resolver(pernas, turnos, deposito, alvos, tempo_s):
         modelo.AddDisjunction([ie], PENALIZACAO_NAO_ATRIBUIDA)
 
     parametros = pywrapcp.DefaultRoutingSearchParameters()
-    parametros.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
+    parametros.first_solution_strategy = ESTRATEGIA
     parametros.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     parametros.time_limit.FromMilliseconds(int(tempo_s * 1000))
     solucao = modelo.SolveWithParameters(parametros)
@@ -160,7 +170,8 @@ def distribuir(pernas, turnos, deposito=None, limite=None, tempo_s=None) -> Resu
             break
         partes = partes_justas(melhor[1], turnos)
         alvos = {t.id: max(0, math.ceil(partes[t.id]) + folga) for t in turnos}
-        nova = _resolver(pernas, turnos, deposito, alvos, tempo_s / 3)
+        minimos = {t.id: max(0, math.floor(partes[t.id]) - folga) for t in turnos}
+        nova = _resolver(pernas, turnos, deposito, alvos, tempo_s / 3, minimos)
         if nova is not None and len(nova[1]) >= len(melhor[2]):
             d = desequilibrio(nova[0], turnos)
             if d < melhor[0]:

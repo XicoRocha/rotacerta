@@ -16,6 +16,8 @@ class ServicoImportado:
     tem_retorno: bool
     mobilidade: str = "sentado"  # sentado | cadeira | maca
     acompanhante: bool = False   # o acompanhante ocupa um lugar na viatura
+    processo: Optional[str] = None       # n.º do processo na listagem (Proc.), para a central reconhecer o serviço
+    hora_recolha: Optional[int] = None   # hora marcada para ir buscar o utente a casa (D.H. Ida), se a listagem a tiver
     # Na listagem em PDF a origem/destino é a freguesia (casa) ou a instituição.
     # None = decidir pelo texto (CSV); True/False = já decidido pelo leitor.
     origem_e_casa: Optional[bool] = None

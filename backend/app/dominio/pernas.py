@@ -11,6 +11,7 @@ from .modelos import PernaPlaneada, ServicoImportado
 
 ANTECEDENCIA_MAX = 60   # chegar no máximo 60 min antes da consulta
 ESPERA_MAX_RETORNO = 60  # recolher no máximo 60 min depois da hora de retorno
+TOLERANCIA_RECOLHA = 15  # na ida, chegar a casa do utente no máximo 15 min antes da hora marcada (D.H. Ida)
 
 
 def gerar_pernas(s: ServicoImportado) -> list:
@@ -25,7 +26,12 @@ def gerar_pernas(s: ServicoImportado) -> list:
         return [PernaPlaneada("retorno", local_origem, local_destino, False, True,
                               recolha_min=s.hora_ida, recolha_max=s.hora_ida + ESPERA_MAX_RETORNO)]
 
+    recolha_min = None
+    if s.hora_recolha is not None and s.hora_recolha < s.hora_ida:
+        # o utente está pronto à hora marcada na listagem: não o ir buscar muito antes
+        recolha_min = s.hora_recolha - TOLERANCIA_RECOLHA
     pernas = [PernaPlaneada("ida", local_origem, local_destino, not origem_fixa, not destino_fixo,
+                            recolha_min=recolha_min,
                             entrega_min=s.hora_ida - ANTECEDENCIA_MAX, entrega_max=s.hora_ida)]
     retorno_valido = s.tem_retorno and s.hora_retorno is not None and s.hora_retorno != s.hora_ida
     if retorno_valido:

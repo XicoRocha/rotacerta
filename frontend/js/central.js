@@ -18,7 +18,7 @@ async function escolherListagem() {
   $("#passo1").classList.add("feito");
   await Promise.all([carregarTurnos(), carregarPontos(), carregarRotas()]);
 }
-async function importar(exemplo) {
+async function importar(exemplo, substituir = false) {
   try {
     let r;
     if (exemplo) {
@@ -28,16 +28,23 @@ async function importar(exemplo) {
       if (!f) return mensagem($("#msgImportar"), "Escolha primeiro o ficheiro da listagem (CSV ou PDF).", "aviso");
       const fd = new FormData();
       fd.append("ficheiro", f); fd.append("fonte", $("#fonte").value);
+      if (substituir) fd.append("substituir", "true");
       r = await api("/api/listagens", { method: "POST", body: fd });
     }
     const avisos = (r.avisos || []).length
       ? `\nAtenção (${r.avisos.length}):\n` + r.avisos.map((a) => "• " + a).join("\n") : "";
-    mensagem($("#msgImportar"), r.duplicada ? `Este ficheiro já tinha sido importado (listagem #${r.id}). Nada foi duplicado.`
+    mensagem($("#msgImportar"), r.duplicada ? `Este ficheiro já tinha sido importado (listagem #${r.id}). Nada foi duplicado.${exemplo ? "" : " Para o ler outra vez (as moradas confirmadas e os turnos ficam), carregue em «Importar de novo»."}`
       : `Importados ${r.n_servicos} serviços (${r.n_pernas} viagens de ida e retorno). Moradas por confirmar: ${r.moradas_por_confirmar}.${avisos}`,
       r.duplicada ? "aviso" : r.avisos && r.avisos.length ? "aviso" : "ok");
+    $("#btnReimportar").hidden = !(r.duplicada && !exemplo);
     await carregarListagens(r.id);
   } catch (e) { mensagem($("#msgImportar"), e.message, "erro"); }
 }
+$("#btnReimportar").onclick = () => {
+  if (confirm("Importar de novo este ficheiro? As rotas propostas desta listagem são refeitas; as moradas confirmadas e os turnos ficam.")) {
+    $("#btnReimportar").hidden = true; importar(false, true);
+  }
+};
 $("#btnImportar").onclick = () => importar(false);
 $("#btnExemplo").onclick = () => importar(true);
 $("#listagem").onchange = escolherListagem;

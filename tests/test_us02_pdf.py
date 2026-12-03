@@ -83,3 +83,36 @@ def test_US12_pdf_nomes_e_telefones_nunca_sao_guardados(cliente):
         for linha in con.execute(f"SELECT * FROM {tabela}").fetchall():
             texto = " ".join(str(v) for v in tuple(linha))
             assert "Fictício PDF" not in texto and "9000000" not in texto
+
+
+def test_US02_pdf_guarda_o_processo_e_a_hora_marcada_de_recolha(lido):
+    servicos, _, _ = lido
+    s = servicos[0]                                   # Proc. 9001: sair às 08:00 para a consulta das 08:30
+    assert s.processo == "9001" and s.hora_recolha == 8 * 60
+    ida = gerar_pernas(s)[0]
+    assert ida.recolha_min == 8 * 60 - 15             # não ir buscar o utente mais de 15 min antes da hora marcada
+    assert servicos[4].hora_recolha is None           # regresso: a hora já é a da recolha na clínica
+
+
+def test_US02_rota_mostra_o_processo_e_a_hora_marcada(cliente):
+    cliente.post("/api/listagens/exemplo?fonte=pdf")
+    cliente.post("/api/turnos/exemplo")
+    rota = cliente.post("/api/listagens/1/distribuir", json={}).json()["rotas"][0]
+    paragens = cliente.get(f"/api/rotas/{rota['id']}").json()["paragens"]
+    assert all(p["utente_ref"].startswith("Proc. 9") for p in paragens)
+    assert all(p["marcado"] for p in paragens if p["acao"] == "recolha" or p["tipo"] == "ida")
+    for p in paragens:                                # a hora prevista respeita o que a listagem marca
+        if p["marcado"].startswith("consulta"):
+            assert p["hora_prevista"] <= p["marcado"][-5:]
+
+
+def test_US02_importar_de_novo_mantem_as_moradas_confirmadas(cliente):
+    def enviar(substituir):
+        return cliente.post("/api/listagens", files={"ficheiro": ("l.pdf", PDF.read_bytes(), "application/pdf")},
+                            data={"fonte": "pdf", "substituir": str(substituir).lower()})
+    primeira = enviar(False).json()
+    assert enviar(False).json()["duplicada"] is True
+    nova = enviar(True)
+    assert nova.status_code == 201 and nova.json()["duplicada"] is False and primeira["n_servicos"] == nova.json()["n_servicos"]
+    assert len(cliente.get("/api/listagens").json()) == 1
+    assert nova.json()["moradas_por_confirmar"] == 0

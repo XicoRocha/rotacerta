@@ -171,6 +171,8 @@ def ler_listagem_pdf(conteudo: bytes):
                 morada_embarque=casa, hora_ida=hora_ida, hora_retorno=hora_retorno,
                 tem_retorno=bool(tem_retorno), mobilidade=_mobilidade(campo("posicao")),
                 acompanhante=bool(_sim(campo("acomp"))), origem_e_casa=origem_casa, destino_e_casa=destino_casa,
+                processo=campo("proc").replace(" ", "") or None,
+                hora_recolha=hora_saida if (origem_casa and hora_saida is not None) else None,
             ))
     if erros:
         raise ErroImportacao(erros)
