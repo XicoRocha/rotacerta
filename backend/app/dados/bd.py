@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS servico (
     hora_ida INTEGER NOT NULL,
     hora_retorno INTEGER,
     tem_retorno INTEGER NOT NULL,
-    mobilidade TEXT NOT NULL
+    mobilidade TEXT NOT NULL,
+    processo TEXT                        -- n.º do processo na listagem (Proc.), se existir
 );
 CREATE TABLE IF NOT EXISTS perna (
     id INTEGER PRIMARY KEY,
@@ -97,4 +98,8 @@ def ligar(caminho) -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(ESQUEMA)
+    # migração: bases de dados criadas antes da coluna "processo"
+    if "processo" not in {c["name"] for c in con.execute("PRAGMA table_info(servico)")}:
+        con.execute("ALTER TABLE servico ADD COLUMN processo TEXT")
+        con.commit()
     return con

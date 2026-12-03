@@ -55,7 +55,7 @@ function listaParagens(ul, rota, acoes) {
   rota.paragens.forEach((p, i) => {
     const li = document.createElement("li");
     li.innerHTML = `<span class="num ${p.acao}">${p.ordem}</span><span class="hora">${p.hora_prevista || ""}</span>
-      <span class="local">${p.acao === "recolha" ? "Recolher" : "Entregar"} ${p.utente_ref}${p.mobilidade !== "sentado" ? " (" + p.mobilidade + ")" : ""}<small>${p.local}</small></span>`;
+      <span class="local">${p.acao === "recolha" ? "Recolher" : "Entregar"} ${p.utente_ref}${p.mobilidade !== "sentado" ? " (" + p.mobilidade + ")" : ""}<small>${p.local}${p.marcado ? " · " + p.marcado : ""}</small></span>`;
     const caixa = document.createElement("span");
     if (acoes) acoes(caixa, p, i);
     li.appendChild(caixa);

@@ -64,9 +64,9 @@ def saude():
 # ---- listagens (US01, US02, US03)
 @router.post("/listagens", status_code=201)
 async def importar(ficheiro: UploadFile = File(...), fonte: str = Form(...), data: Optional[str] = Form(None),
-                   con=Depends(get_con)):
+                   substituir: bool = Form(False), con=Depends(get_con)):
     conteudo = await ficheiro.read()
-    return _executar(s.importar_listagem, con, conteudo, fonte, ficheiro.filename, data)
+    return _executar(s.importar_listagem, con, conteudo, fonte, ficheiro.filename, data, substituir)
 
 
 @router.post("/listagens/exemplo", status_code=201)

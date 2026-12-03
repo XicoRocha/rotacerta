@@ -14,6 +14,7 @@ from .dominio.distancias import km_estrada, minutos_viagem
 from .config import QUARTEL
 from .dominio.geocodificacao import PONTOS_FIXOS, localizar, normalizar, ponto_fixo
 from .dominio.leitor_pdf import e_pdf, ler_listagem_pdf
+from .dominio.pernas import TOLERANCIA_RECOLHA
 from .dominio.leitores import ErroImportacao, ler_hora, ler_listagem
 from .dominio.ligacoes import ligacoes_navegacao
 from .dominio.modelos import ErroLinha, Local, PernaParaOtimizar, TurnoParaOtimizar
@@ -138,13 +139,21 @@ def _data_do_ficheiro(conteudo: bytes):
     return date.today().isoformat()
 
 
-def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "", data: str = None):
+def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "", data: str = None,
+                      substituir: bool = False):
     h = hashlib.sha256(conteudo).hexdigest()
     existente = con.execute("SELECT id FROM listagem WHERE hash_ficheiro = ?", (h,)).fetchone()
-    if existente:
+    if existente and not substituir:
         r = resumo_listagem(con, existente["id"])
         r["duplicada"] = True
         return r
+    if existente:
+        # importar de novo o mesmo ficheiro (ex.: depois de uma atualização da aplicação).
+        # As moradas confirmadas e os turnos ficam; as rotas propostas desta listagem são refeitas.
+        if con.execute("SELECT 1 FROM rota WHERE listagem_id=? AND estado IN ('aprovada','enviada')",
+                       (existente["id"],)).fetchone():
+            raise ErroNegocio("esta listagem já tem rotas aprovadas ou enviadas: não pode ser substituída", 409)
+        con.execute("DELETE FROM listagem WHERE id=?", (existente["id"],))
     avisos = []
     if e_pdf(conteudo):
         # "Listagem de Transportados" em PDF (software da Decimal)
@@ -161,10 +170,10 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
                           (data, fonte, nome_ficheiro, h))
         listagem_id = cur.lastrowid
         for s in servicos:
-            sid = con.execute("""INSERT INTO servico (listagem_id, linha, utente_ref, origem, destino,
+            sid = con.execute("""INSERT INTO servico (listagem_id, linha, utente_ref, processo, origem, destino,
                                  morada_embarque, hora_ida, hora_retorno, tem_retorno, mobilidade)
-                                 VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                              (listagem_id, s.linha, s.utente_ref, s.origem, s.destino, s.morada_embarque,
+                                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                              (listagem_id, s.linha, s.utente_ref, s.processo, s.origem, s.destino, s.morada_embarque,
                                s.hora_ida, s.hora_retorno, int(s.tem_retorno), s.mobilidade)).lastrowid
             for p in gerar_pernas(s):
                 rec, ent = obter_ponto(con, p.recolha), obter_ponto(con, p.entrega)
@@ -332,7 +341,7 @@ def distribuir_listagem(con, listagem_id, limite=None):
 
 def listar_por_atribuir(con, listagem_id):
     return [dict(x) for x in con.execute("""
-        SELECT a.perna_id, a.motivo, s.utente_ref, e.tipo, s.origem, s.destino FROM por_atribuir a
+        SELECT a.perna_id, a.motivo, COALESCE('Proc. ' || s.processo, s.utente_ref) AS utente_ref, e.tipo, s.origem, s.destino FROM por_atribuir a
         JOIN perna e ON e.id=a.perna_id JOIN servico s ON s.id=e.servico_id
         WHERE a.listagem_id=?""", (listagem_id,)).fetchall()]
 
@@ -356,8 +365,10 @@ def detalhe_rota(con, rota_id):
     if not r:
         raise ErroNegocio("rota não encontrada", 404)
     paragens = con.execute("""
-        SELECT p.id, p.ordem, p.acao, p.hora_prevista, p.perna_id, e.tipo, s.utente_ref, s.mobilidade,
-               pt.nome AS local, pt.lat, pt.lon, pt.tipo AS tipo_local
+        SELECT p.id, p.ordem, p.acao, p.hora_prevista, p.perna_id, e.tipo, COALESCE('Proc. ' || s.processo, s.utente_ref) AS utente_ref, s.mobilidade,
+               pt.nome AS local, pt.lat, pt.lon, pt.tipo AS tipo_local,
+               CASE p.acao WHEN 'recolha' THEN e.recolha_min ELSE NULL END AS marcado_desde,
+               CASE p.acao WHEN 'entrega' THEN e.entrega_max ELSE NULL END AS marcado_ate
         FROM paragem p JOIN perna e ON e.id=p.perna_id JOIN servico s ON s.id=e.servico_id
         JOIN ponto pt ON pt.id = CASE p.acao WHEN 'recolha' THEN e.recolha_ponto_id ELSE e.entrega_ponto_id END
         WHERE p.rota_id=? ORDER BY p.ordem""", (rota_id,)).fetchall()
@@ -366,7 +377,18 @@ def detalhe_rota(con, rota_id):
             "modo_preferido": r["modo_preferido"], "viatura": r["viatura"], "capacidade": r["capacidade"],
             "inicio": hhmm(r["inicio"]), "fim": hhmm(r["fim"]), "km": r["km"],
             "minutos_trabalho": r["minutos_trabalho"], "quartel": config.QUARTEL,
-            "paragens": [{**dict(p), "hora_prevista": hhmm(p["hora_prevista"])} for p in paragens]}
+            "paragens": [{**dict(p), "hora_prevista": hhmm(p["hora_prevista"]),
+                          "marcado": _marcado(p)} for p in paragens]}
+
+
+def _marcado(p) -> str:
+    """O que a listagem marca para esta paragem, para comparar com a hora prevista."""
+    if p["marcado_ate"] is not None:
+        return f"consulta às {hhmm(p['marcado_ate'])}"
+    if p["marcado_desde"] is not None:
+        desde = p["marcado_desde"] + (TOLERANCIA_RECOLHA if p["tipo"] == "ida" else 0)
+        return f"marcado às {hhmm(desde)}"
+    return ""
 
 
 # ---------------------------------------------------------------- ajustes (US10)
