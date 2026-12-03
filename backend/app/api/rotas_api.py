@@ -121,6 +121,11 @@ def novo_turno(t: NovoTurno, con=Depends(get_con)):
     return {"id": tid}
 
 
+@router.delete("/turnos/{turno_id}")
+def apagar_turno(turno_id: int, con=Depends(get_con)):
+    return _executar(s.apagar_turno, con, turno_id)
+
+
 @router.post("/turnos/importar", status_code=201)
 async def importar_turnos(ficheiro: UploadFile = File(...), con=Depends(get_con)):
     return {"turnos_importados": _executar(s.importar_turnos, con, await ficheiro.read())}
