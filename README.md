@@ -11,7 +11,7 @@ A central de uma corporação de bombeiros importa a listagem do dia (SGTD ou si
 | Nome | Papel |
 |---|---|
 | Francisco Rocha (a22401621) | Developer · Scrum Master (Sprint 0) |
-| João Mouta (a22409272) | Developer |
+| João Mouta (a22409272) | Developer · Scrum Master (Sprint 2) |
 | Ernelson Barros (a22511572) | Developer · Scrum Master (Sprint 1) |
 
 Product Owner: docente da UC. O papel de Scrum Master roda a cada sprint.
