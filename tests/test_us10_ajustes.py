@@ -40,21 +40,17 @@ def _rota_da_tarde(cliente, r):
 def test_US10_trocar_servico_para_outro_motorista(cliente):
     r = _fluxo(cliente)
     tarde = _rota_da_tarde(cliente, r)
-    # um regresso a casa depois das 12:30, atualmente num motorista da manhã, cabe no turno 12:00–20:00
-    candidato = None
-    for resumo in r["rotas"]:
-        if resumo["id"] == tarde["id"]:
-            continue
-        for p in cliente.get(f"/api/rotas/{resumo['id']}").json()["paragens"]:
-            if p["tipo"] == "retorno" and p["acao"] == "recolha" and p["hora_prevista"] >= "12:30":
-                candidato = (resumo["id"], p["perna_id"])
-                break
-        if candidato:
+    # regressos a casa depois das 12:30 que estão noutros motoristas podem passar para o turno 12:00–20:00
+    candidatos = [(resumo["id"], p["perna_id"]) for resumo in r["rotas"] if resumo["id"] != tarde["id"]
+                  for p in cliente.get(f"/api/rotas/{resumo['id']}").json()["paragens"]
+                  if p["tipo"] == "retorno" and p["acao"] == "recolha" and p["hora_prevista"] >= "12:30"]
+    assert candidatos, "o dia de exemplo deve ter regressos à tarde"
+    for origem_id, perna in candidatos:
+        resp = cliente.patch(f"/api/pernas/{perna}", json={"turno_id": tarde["turno_id"]})
+        if resp.status_code == 200:
             break
-    assert candidato, "o dia de exemplo deve ter regressos à tarde"
-    origem_id, perna = candidato
-    resp = cliente.patch(f"/api/pernas/{perna}", json={"turno_id": tarde["turno_id"]})
-    assert resp.status_code == 200
+        assert resp.status_code == 409          # só pode ser recusada por não caber no horário
+    assert resp.status_code == 200, "pelo menos um regresso da tarde deve caber no turno da tarde"
     origem = cliente.get(f"/api/rotas/{origem_id}").json()
     destino = cliente.get(f"/api/rotas/{tarde['id']}").json()
     assert perna not in {p["perna_id"] for p in origem["paragens"]}

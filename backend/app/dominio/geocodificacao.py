@@ -18,9 +18,17 @@ from typing import Optional
 PONTOS_FIXOS = {
     "Hospital de São João": (41.1833, -8.6023),
     "Hospital Santos Silva": (41.1070, -8.5920),
-    "IPO Porto": (41.1795, -8.6035),
+    "IPO Porto": (41.18234, -8.60605),
     "Hospital da Prelada": (41.1730, -8.6380),
     "Clínica de Hemodiálise Gaia Sul": (41.0900, -8.6050),
+    # Instituições da listagem real (coordenadas do OpenStreetMap; confirmar no mapa se necessário)
+    "Clinica Hemo-Atlântico": (41.07199, -8.62541),       # Diaverum, R. Salvador Brandão 99, Gulpilhares
+    "Centro Dia Salvador Brandão": (41.07199, -8.62541),  # Rua de Salvador Brandão, Gulpilhares
+    "Clinica Nephrocare": (41.11280, -8.59933),           # R. Fernando Lopes Vieira, Mafamude
+    "Clinica Central de Gaia": (41.13135, -8.60648),      # Av. da República 819
+    "Clinica FisioAvenida": (41.13089, -8.60679),         # Av. da República 856
+    "Lar Santa Isabel": (41.11202, -8.60173),             # Rua de Santa Isabel, Mafamude
+    "SASU do Barão do Corvo": (41.12652, -8.62517),       # Centro de Saúde de Barão do Corvo
 }
 
 # Outros nomes do mesmo ponto fixo, tal como aparecem nas listagens
@@ -29,6 +37,8 @@ ALIASES = {
     "Hospital S. João": "Hospital de São João",
     "CHVNG Unidade I (Gaia I)": "Hospital Santos Silva",
     "CHVNG Unidade I": "Hospital Santos Silva",
+    "I.P.O Porto": "IPO Porto",
+    "Instituto Português de Oncologia do Porto": "IPO Porto",
 }
 
 # Centros aproximados das freguesias de Vila Nova de Gaia usadas nos dados de exemplo
@@ -61,8 +71,9 @@ class Localizacao:
 def ponto_fixo(texto: str) -> Optional[str]:
     """Devolve o nome do ponto fixo se o texto corresponder a um hospital/clínica conhecido."""
     alvo = normalizar(texto)
+    sem_pontos = alvo.replace(".", "").replace(" ", "")
     for alias, nome in ALIASES.items():
-        if normalizar(alias) == alvo:
+        if normalizar(alias) == alvo or normalizar(alias).replace(".", "").replace(" ", "") == sem_pontos:
             return nome
     for nome in PONTOS_FIXOS:
         if normalizar(nome) == alvo or normalizar(nome) in alvo:
