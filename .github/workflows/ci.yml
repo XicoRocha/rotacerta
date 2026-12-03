@@ -1,7 +1,9 @@
 name: CI
 
+# Corre na main e em cada pull request (as branches de trabalho são testadas no PR antes do merge)
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
