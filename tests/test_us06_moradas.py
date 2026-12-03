@@ -64,3 +64,27 @@ def test_US06_clinica_acrescentada_a_tabela_deixa_de_estar_por_confirmar():
     assert atualizar_pontos_fixos(con) == 1
     p = con.execute("SELECT * FROM ponto").fetchone()
     assert p["confirmado"] == 1 and p["confianca"] == "alta" and p["lat"] is not None
+
+
+def test_US06_confirmar_sem_mover_o_pino_e_recusado(cliente):
+    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    p = [x for x in cliente.get("/api/listagens/1/pontos").json() if x["confianca"] == "baixa"][0]
+    r = cliente.patch(f"/api/pontos/{p['id']}", json={"lat": p["lat"], "lon": p["lon"]})
+    assert r.status_code == 400 and "posição aproximada" in r.json()["detail"]["mensagem"]
+    r = cliente.patch(f"/api/pontos/{p['id']}", json={"lat": p["lat"] + 0.001, "lon": p["lon"]})
+    assert r.status_code == 200
+
+
+def test_US06_confirmacoes_na_posicao_aproximada_sao_desfeitas():
+    from backend.app.dados.bd import ligar
+    from backend.app.dominio.geocodificacao import localizar
+    from backend.app.servicos import desfazer_confirmacoes_aproximadas
+    con = ligar(":memory:")
+    nome_mau, nome_bom = "Rua de Barroco 59, Vilar do Paraíso", "Rua Nova 5, Canelas"
+    mau, bom = localizar(nome_mau, {}), localizar(nome_bom, {})
+    for nome, lat in ((nome_mau, mau.lat), (nome_bom, bom.lat + 0.002)):
+        con.execute("INSERT INTO ponto (tipo, nome, chave, lat, lon, confianca, confirmado) VALUES ('casa', ?, ?, ?, ?, 'alta', 1)",
+                    (nome, nome.lower(), lat, localizar(nome, {}).lon))
+    assert desfazer_confirmacoes_aproximadas(con) == 1          # só a que ficou no centro da freguesia
+    estados = {r["nome"]: (r["confirmado"], r["confianca"]) for r in con.execute("SELECT * FROM ponto")}
+    assert estados[nome_mau] == (0, "baixa") and estados[nome_bom] == (1, "alta")

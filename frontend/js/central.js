@@ -84,20 +84,40 @@ async function carregarPontos() {
     const nv = p.n_viagens > 1 ? ` <span class="dica">· ${p.n_viagens} viagens</span>` : "";
     tr.innerHTML = `<td>${p.nome}${nv}</td><td><span class="pilula ${p.confianca}">${p.confianca === "nenhuma" ? "sem localização" : "confiança baixa"}</span></td>`;
     const td = document.createElement("td");
+    td.style.whiteSpace = "nowrap";
+    const bp = document.createElement("button");
+    bp.className = "mini"; bp.textContent = "Procurar"; bp.title = "Procurar a morada no OpenStreetMap (só a morada, sem o nome do utente)";
     const b = document.createElement("button");
     b.className = "mini prim"; b.textContent = "Confirmar"; b.disabled = true;
-    td.appendChild(b); tr.appendChild(td);
-    tr.onclick = (ev) => {
-      if (ev.target === b) return;
-      document.querySelectorAll("#tabPontos tr").forEach((x) => x.classList.remove("sel"));
-      document.querySelectorAll("#tabPontos button").forEach((x) => (x.disabled = true));
-      tr.classList.add("sel"); b.disabled = false;
-      if (!mapa) return;
-      const lat = p.lat ?? 41.0961, lon = p.lon ?? -8.6376;
+    b.title = "Arraste o pino para a porta (ou use Procurar) antes de confirmar";
+    td.append(bp, " ", b); tr.appendChild(td);
+    const colocarPino = (lat, lon, aproximado) => {
       camada.clearLayers();
-      pinoEdicao = L.marker([lat, lon], { draggable: true, icon: L.divIcon({ className: "", html: '<div class="pino" style="background:#e0a100">?</div>', iconSize: [26, 26] }) })
-        .bindTooltip(p.nome, { permanent: true, direction: "top", offset: [0, -14] }).addTo(camada);
-      mapa.setView([lat, lon], 16);
+      const cor = aproximado ? "#e0a100" : "#0f9d8f";
+      pinoEdicao = L.marker([lat, lon], { draggable: true, icon: L.divIcon({ className: "", html: `<div class="pino" style="background:${cor}">${aproximado ? "?" : "✓"}</div>`, iconSize: [26, 26] }) })
+        .bindTooltip(aproximado ? `${p.nome} — posição aproximada: arraste o pino para a porta` : p.nome, { permanent: true, direction: "top", offset: [0, -14] }).addTo(camada);
+      pinoEdicao.on("dragend", () => { b.disabled = false; });
+      b.disabled = aproximado;
+      mapa.setView([lat, lon], 17);
+    };
+    tr.onclick = (ev) => {
+      if (ev.target === b || ev.target === bp) return;
+      document.querySelectorAll("#tabPontos tr").forEach((x) => x.classList.remove("sel"));
+      document.querySelectorAll("#tabPontos button.prim").forEach((x) => (x.disabled = true));
+      tr.classList.add("sel");
+      if (!mapa) return mensagem($("#msgPontos"), "O mapa não carregou: verifique a ligação à internet.", "aviso");
+      colocarPino(p.lat ?? 41.0961, p.lon ?? -8.6376, true);
+      mensagem($("#msgPontos"), "Posição aproximada (centro da freguesia). Arraste o pino para a porta certa, ou carregue em Procurar.", "aviso");
+    };
+    bp.onclick = async () => {
+      tr.onclick({ target: tr });
+      try {
+        const q = encodeURIComponent(p.nome.replace(/n[ºo°]\s*/gi, "") + ", Vila Nova de Gaia");
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pt&q=${q}`).then((r) => r.json());
+        if (!res.length) return mensagem($("#msgPontos"), "Não encontrei esta morada no mapa. Arraste o pino à mão.", "aviso");
+        colocarPino(+res[0].lat, +res[0].lon, false);
+        mensagem($("#msgPontos"), `Encontrado: ${res[0].display_name}. Verifique no mapa e confirme (pode ajustar o pino).`);
+      } catch (e) { mensagem($("#msgPontos"), "Sem ligação ao serviço de pesquisa. Arraste o pino à mão.", "aviso"); }
     };
     b.onclick = async () => {
       if (!pinoEdicao) return mensagem($("#msgPontos"), "Clique primeiro na morada e posicione o pino no mapa.", "aviso");

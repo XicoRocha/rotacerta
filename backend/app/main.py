@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from . import config
 from .api import rotas_api
 from .dados.bd import ligar
-from .servicos import atualizar_pontos_fixos, carregar_moradas_confirmadas
+from .servicos import atualizar_pontos_fixos, carregar_moradas_confirmadas, desfazer_confirmacoes_aproximadas
 
 
 def criar_app(caminho_bd=None) -> FastAPI:
@@ -19,6 +19,7 @@ def criar_app(caminho_bd=None) -> FastAPI:
     if moradas.exists() and con.execute("SELECT COUNT(*) FROM ponto").fetchone()[0] == 0:
         carregar_moradas_confirmadas(con, moradas.read_bytes())
     atualizar_pontos_fixos(con)   # clínicas novas na tabela deixam de ficar "sem localização"
+    desfazer_confirmacoes_aproximadas(con)   # moradas "confirmadas" sem mover o pino voltam a ser pedidas
 
     app = FastAPI(title="RotaCerta API", version="0.2.0",
                   description="Rotas otimizadas para o transporte não urgente de doentes (Sprint 2).")
