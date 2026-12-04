@@ -28,7 +28,7 @@ MINUTOS_POR_PARAGEM = 5      # tempo para entrar/sair um utente
 
 # Distribuição
 LIMITE_DESEQUILIBRIO_MIN = 45    # diferença máxima de trabalho entre motoristas do mesmo turno
-TEMPO_MAX_OTIMIZACAO_S = 6       # tempo máximo de pesquisa do OR-Tools por chamada
+TEMPO_MAX_OTIMIZACAO_S = 20      # tempo MÁXIMO por distribuição (pára antes se já estiver equilibrado)
 
 # Sal da pseudonimização (mudar em produção)
 SAL_PSEUDONIMO = os.environ.get("ROTACERTA_SAL", "rotacerta-demo")
