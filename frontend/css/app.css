@@ -51,4 +51,30 @@ tr.clicavel { cursor: pointer; } tr.clicavel:hover, tr.sel { background: var(--t
 .kpi small { display: block; font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .5px; }
 .kpi strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .dica { font-size: 13px; color: var(--cinza); margin: 4px 0 0; }
+
+/* ---- Paragem: utente, mobilidade e consulta ---- */
+.paragens .local .acao { color: var(--cinza); font-size: 13px; }
+.paragens .local strong { font-weight: 700; }
+.paragens .local .ref { display: inline; font-size: 11px; color: var(--cinza); margin-left: 4px; }
+.paragens .mob { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 8px; background: #fff4d6; color: #7a5a00; margin-left: 4px; text-transform: uppercase; }
+.consulta { display: inline-block; margin-top: 3px; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; }
+.consulta.ok { background: var(--teal-claro); color: #0b6b62; }
+.consulta.atraso { background: #fbe9e7; color: #9b2c20; }
+.consulta.regresso { background: #eef2f6; color: var(--cinza); }
+.consulta.neutro { background: #fff4d6; color: #7a5a00; }
+
+/* ---- Troços ---- */
+.paragens li.troco { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding: 8px 10px; background: #f7f9fb; border: 1px solid var(--linha); border-left: 6px solid var(--teal); border-radius: 6px; }
+.paragens li.troco:first-child { margin-top: 0; }
+.titulo-troco { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.titulo-troco i, .legenda-trocos i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.titulo-troco small { font-weight: 400; color: var(--cinza); }
+.paragens li.apagado { opacity: .35; }
+.seta { font-size: 14px; line-height: 18px; text-align: center; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+.legenda-trocos { background: #fff; border-radius: 8px; padding: 8px; box-shadow: 0 1px 5px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.legenda-trocos button { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 13px; text-align: left; }
+.legenda-trocos button small { color: var(--cinza); }
+.legenda-trocos button.ativo { background: var(--navy); color: #fff; border-color: var(--navy); }
+.legenda-trocos button.ativo small { color: #c9d4e2; }
+
 @media (max-width: 860px) { main.grelha { grid-template-columns: 1fr; height: auto; } #mapa { height: 55vh; } }
