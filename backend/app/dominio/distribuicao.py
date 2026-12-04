@@ -10,6 +10,7 @@ Modelo de recolha-entrega com várias viaturas (Google OR-Tools):
 * uma perna que não cabe em nenhuma rota fica "por atribuir", com o motivo.
 """
 import math
+import time
 
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
@@ -25,7 +26,9 @@ CUSTO_SPAN = 300                         # por minuto do motorista com mais trab
 CUSTO_MINUTO_DESEQUILIBRIO = 1500        # 1 min de trabalho acima do alvo ≈ 1,5 km de distância extra
 
 
-def _resolver(pernas, turnos, deposito, alvos, tempo_s, minimos=None):
+def _resolver(pernas, turnos, deposito, alvos, tempo_s, minimos=None, parar=None):
+    """parar = (limite_min, n_minimo_de_pernas): termina a procura logo que o desequilíbrio
+    fique dentro do limite sem deixar pernas por atribuir (não depende da velocidade do PC)."""
     pontos = [deposito]
     for p in pernas:
         pontos += [(p.recolha.lat, p.recolha.lon), (p.entrega.lat, p.entrega.lon)]
@@ -94,6 +97,20 @@ def _resolver(pernas, turnos, deposito, alvos, tempo_s, minimos=None):
     parametros.first_solution_strategy = ESTRATEGIA
     parametros.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     parametros.time_limit.FromMilliseconds(int(tempo_s * 1000))
+    if parar is not None:
+        limite, minimo_pernas = parar
+        recolhas = [gestor.NodeToIndex(1 + 2 * k) for k in range(len(pernas))]
+
+        def ao_encontrar_solucao():
+            feitas = sum(1 for i in recolhas if modelo.NextVar(i).Value() != i)
+            if feitas < minimo_pernas:
+                return
+            rotas_parciais = [RotaResultado(turno_id=t.id, minutos_trabalho=trabalho.CumulVar(modelo.End(v)).Value())
+                              for v, t in enumerate(turnos)]
+            if desequilibrio(rotas_parciais, turnos) <= limite:
+                modelo.solver().FinishCurrentSearch()
+
+        modelo.AddAtSolutionCallback(ao_encontrar_solucao)
     solucao = modelo.SolveWithParameters(parametros)
     if solucao is None:
         return None
@@ -147,31 +164,35 @@ def desequilibrio(rotas, turnos) -> int:
 def distribuir(pernas, turnos, deposito=None, limite=None, tempo_s=None) -> ResultadoDistribuicao:
     deposito = deposito or (config.QUARTEL["lat"], config.QUARTEL["lon"])
     limite = config.LIMITE_DESEQUILIBRIO_MIN if limite is None else limite
-    if tempo_s is None:   # dias grandes precisam de mais tempo para equilibrar (máx. 30 s, NF01 < 60 s)
-        tempo_s = max(config.TEMPO_MAX_OTIMIZACAO_S, min(30, 0.15 * len(pernas)))
+    if tempo_s is None:
+        # Tempo MÁXIMO (NF01 < 60 s). As passagens de equilíbrio terminam assim que o desequilíbrio
+        # fica dentro do limite, por isso num PC rápido acaba muito antes; num PC lento tem margem.
+        tempo_s = max(config.TEMPO_MAX_OTIMIZACAO_S, min(45, 0.25 * len(pernas)))
     if not turnos:
         return ResultadoDistribuicao([], [(p.id, "não há motoristas de serviço") for p in pernas], 0, True)
     if not pernas:
         return ResultadoDistribuicao([RotaResultado(t.id) for t in turnos], [], 0, True)
+    fim = time.monotonic() + tempo_s
 
-    # 1.ª passagem: melhor solução em distância.
-    primeira = _resolver(pernas, turnos, deposito, None, tempo_s / 3)
+    # 1.ª passagem: melhor solução em distância (tempo curto).
+    primeira = _resolver(pernas, turnos, deposito, None, min(tempo_s / 4, 3 + 0.02 * len(pernas)))
     if primeira is None:
         return ResultadoDistribuicao([RotaResultado(t.id) for t in turnos],
                                      [(p.id, _motivo(p, turnos)) for p in pernas], 0, True)
     rotas, visitadas = primeira
-    # Passagens seguintes: limitar o trabalho de cada motorista à sua parte justa + metade do limite,
-    # apertando o alvo enquanto o desequilíbrio estiver acima do limite (no máximo 3 tentativas).
-    # Assim o trabalho passa de quem tem a mais para quem tem a menos, mesmo com turnos diferentes.
+    # Passagens seguintes: limites mínimo e máximo por motorista à volta da sua parte justa,
+    # apertando enquanto o desequilíbrio estiver acima do limite (no máximo 3 tentativas).
     melhor = (desequilibrio(rotas, turnos), rotas, visitadas)
     folga = limite // 2
-    for _ in range(3):
-        if melhor[0] <= limite or len(turnos) < 2:
+    for tentativa in range(3):
+        restante = fim - time.monotonic()
+        if melhor[0] <= limite or len(turnos) < 2 or restante < 0.5:
             break
         partes = partes_justas(melhor[1], turnos)
         alvos = {t.id: max(0, math.ceil(partes[t.id]) + folga) for t in turnos}
         minimos = {t.id: max(0, math.floor(partes[t.id]) - folga) for t in turnos}
-        nova = _resolver(pernas, turnos, deposito, alvos, tempo_s / 3, minimos)
+        nova = _resolver(pernas, turnos, deposito, alvos, restante / (3 - tentativa), minimos,
+                         parar=(limite, len(melhor[2])))
         if nova is not None and len(nova[1]) >= len(melhor[2]):
             d = desequilibrio(nova[0], turnos)
             if d < melhor[0]:

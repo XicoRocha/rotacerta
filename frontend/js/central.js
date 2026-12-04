@@ -159,7 +159,7 @@ function mostrarRotas(rotas, porAtribuir) {
   $("#porAtribuir").innerHTML = porAtribuir.length ? `<div class="msg aviso"><b>Por atribuir (${porAtribuir.length}):</b><br>${porAtribuir.map((p) => `${p.utente_ref} (${p.tipo}, ${p.origem} → ${p.destino}): ${p.motivo}`).join("<br>")}</div>` : "";
 }
 $("#btnDistribuir").onclick = async () => {
-  $("#btnDistribuir").disabled = true; $("#estadoDist").textContent = "A calcular… (num dia grande pode demorar até 30 s)";
+  $("#btnDistribuir").disabled = true; $("#estadoDist").textContent = "A calcular… (num dia grande pode demorar até 45 s)";
   try {
     const r = await api(`/api/listagens/${listagemAtual}/distribuir`, json("POST", {}));
     mostrarRotas(r.rotas, r.por_atribuir);

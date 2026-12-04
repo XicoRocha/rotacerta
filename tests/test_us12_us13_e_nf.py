@@ -55,3 +55,20 @@ def test_NF10_matriz_de_distancias_fica_em_cache():
 
 def test_haversine_porto_lisboa():
     assert 270 < distancias.haversine_km((41.1496, -8.6109), (38.7223, -9.1393)) < 280
+
+
+def test_NF01_equilibrio_nao_depende_da_velocidade_do_pc(monkeypatch):
+    """Num PC 4x mais lento (cada pesquisa com 1/4 do tempo) a distribuição continua dentro do limite:
+    as passagens de equilíbrio param quando o desequilíbrio já está bom, em vez de depender só do tempo."""
+    from backend.app.dominio import distribuicao as D
+    original = D._resolver
+    monkeypatch.setattr(D, "_resolver", lambda p, t, d, a, tempo, *x, **k: original(p, t, d, a, tempo / 4, *x, **k))
+    from fastapi.testclient import TestClient
+    from backend.app.main import criar_app
+    c = TestClient(criar_app(":memory:"))
+    lid = c.post("/api/listagens/exemplo?fonte=sgtd").json()["id"]
+    for p in c.get(f"/api/listagens/{lid}/pontos").json():
+        c.patch(f"/api/pontos/{p['id']}", json={"lat": 41.10, "lon": -8.60})
+    c.post("/api/turnos/exemplo")
+    r = c.post(f"/api/listagens/{lid}/distribuir", json={}).json()
+    assert r["dentro_do_limite"] and all(rota["n_viagens"] > 0 for rota in r["rotas"])
