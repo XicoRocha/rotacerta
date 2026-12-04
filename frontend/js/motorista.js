@@ -8,7 +8,7 @@ function lerLocal(chave) { try { return JSON.parse(localStorage.getItem(chave));
 async function carregarMotoristas() {
   try {
     const ms = await api("/api/motoristas");
-    $("#motorista").innerHTML = ms.map((m) => `<option value="${m.id}">${m.nome}</option>`).join("");
+    $("#motorista").innerHTML = ms.filter((m) => m.nome).map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join("");
   } catch (e) { /* sem rede: usa-se a rota guardada */ }
   if (params.get("motorista")) $("#motorista").value = params.get("motorista");
   if (params.get("data")) $("#data").value = params.get("data");
@@ -17,10 +17,44 @@ async function carregarMotoristas() {
 function mostrar(r, offline) {
   rota = r;
   $("#cartaoRota").hidden = false;
-  $("#titulo").textContent = `${r.motorista} · ${r.viatura} · ${r.inicio}–${r.fim} · ${r.paragens.length / 2} viagens`;
-  listaParagens($("#listaParagens"), r);
+  const viagens = new Set(r.paragens.map((p) => p.perna_id)).size;
+  $("#titulo").textContent = [r.motorista, r.viatura, `${r.inicio}–${r.fim}`, `${viagens} viagens`].filter(Boolean).join(" · ");
   aplicarModo(r.modo_preferido);
   mensagem($("#msg"), offline ? "Sem ligação: a mostrar a última rota guardada neste telemóvel." : "", "aviso");
+}
+
+// Lista agrupada por troço: cada troço tem a cor da sua linha no mapa e o botão para o Google Maps
+function listaPorTroco(ul, r, navegacao) {
+  ul.innerHTML = "";
+  const consultas = infoConsultas(r);
+  const trocos = calcularTrocos(r);
+  const varios = trocos.length > 1;
+  trocos.forEach((t) => {
+    if (varios) {
+      const ps = t.paragens.map((i) => r.paragens[i]);
+      const cab = document.createElement("li");
+      cab.className = "troco";
+      cab.dataset.troco = t.k;
+      cab.style.borderLeftColor = t.cor;
+      const fx = ps.length ? `paragens ${ps[0].ordem}–${ps[ps.length - 1].ordem} · ${ps[0].hora_prevista}–${ps[ps.length - 1].hora_prevista}` : "regresso ao quartel";
+      cab.innerHTML = `<span class="titulo-troco"><i style="background:${t.cor}"></i>Troço ${t.k + 1}<small>${fx}</small></span>
+        <span class="linha">${navegacao ? `<button type="button" class="mini ver">Ver no mapa</button>` : ""}
+        ${navegacao && t.url ? `<a class="botao mini" style="background:${t.cor};border-color:${t.cor};color:#fff" href="${t.url}" target="_blank" rel="noopener">Google Maps ▸</a>` : ""}</span>`;
+      const ver = cab.querySelector(".ver");
+      if (ver) ver.onclick = () => destacarTroco(t.k);
+      ul.appendChild(cab);
+    }
+    t.paragens.forEach((i) => {
+      const li = document.createElement("li");
+      li.dataset.troco = t.k;
+      li.innerHTML = htmlParagem(r.paragens[i], consultas[i], varios ? t.cor : null) + "<span></span>";
+      ul.appendChild(li);
+    });
+  });
+  // Rota curta (um só troço): botão único
+  if (!varios && navegacao && trocos[0] && trocos[0].url) {
+    $("#trocos").innerHTML = `<a class="botao" href="${trocos[0].url}" target="_blank" rel="noopener">Abrir rota no Google Maps</a>`;
+  }
 }
 
 function aplicarModo(modo) {
@@ -28,8 +62,11 @@ function aplicarModo(modo) {
   $("#btnLista").classList.toggle("prim", lista);
   $("#btnNavegar").classList.toggle("teal", !lista);
   document.getElementById("mapa").style.display = lista ? "none" : "";
-  $("#dicaModo").textContent = lista ? "Modo só lista: siga o seu caminho pela ordem indicada." : "Modo navegação: abra cada troço na app de navegação.";
-  $("#trocos").innerHTML = lista ? "" : rota.ligacoes_navegacao.map((u, k) => `<a class="botao" href="${u}" target="_blank">Abrir troço ${k + 1} no Google Maps</a>`).join(" ");
+  $("#dicaModo").textContent = lista
+    ? "Modo só lista: siga o seu caminho pela ordem indicada."
+    : "Modo navegação: cada troço tem uma cor no mapa. Toque em «Google Maps» no troço para o seguir.";
+  $("#trocos").innerHTML = "";
+  listaPorTroco($("#listaParagens"), rota, !lista);
   if (!lista) {
     if (!mapa) { mapa = criarMapa("mapa"); camada = mapa ? L.layerGroup().addTo(mapa) : null; }
     if (mapa) { mapa.invalidateSize(); desenharRota(mapa, camada, rota); }
