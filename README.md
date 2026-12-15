@@ -39,7 +39,7 @@ python -m uvicorn backend.app.main:app --reload
 | http://localhost:8000/docs | Documentação da API (OpenAPI/Swagger) |
 
 ### Demonstração em 1 minuto
-1. Central → aba **Horários semanais** → **Horário de exemplo**. Volte à aba **Distribuição do dia** → **Exemplo: PDF da Decimal** (ou **Exemplo: formato RotaCerta**): os motoristas do dia aparecem sozinhos.
+1. Central → aba **Horários semanais** → **Horário de exemplo** (traz também as viaturas VDTD 01 a 05). Volte à aba **Distribuição do dia** → **Exemplo: PDF da Decimal** (ou **Exemplo: formato RotaCerta**): os motoristas do dia aparecem sozinhos.
 2. Confirmar as 3 moradas (clicar, arrastar o pino, **Confirmar**).
 3. **Distribuir pelos motoristas** → abrir uma rota → **Aprovar** → **Enviar ao motorista**.
 4. Abrir a ligação do motorista; experimentar **Navegar** e **Só lista**. Ver o **Resumo diário** da direção.
@@ -76,10 +76,15 @@ Colunas (modelo em `dados_exemplo/modelo_rotacerta.csv` ou em `http://localhost:
 | `mobilidade` | sentado / cadeira / maca | |
 | `acompanhante` | Sim / Não | ocupa um lugar |
 
-### Horário semanal dos motoristas (US19)
-Na aba **Horários semanais** da Central preenche-se, uma vez, o horário de cada motorista para cada dia da semana (`07:00-15:00`, `7-15`; vazio = folga), com a viatura habitual. Cada dia da listagem já aparece com os motoristas desse dia da semana.
-O que muda só num dia (folga, troca de viatura, horas diferentes) faz-se no passo 2 da **Distribuição do dia** (✎ mudar, ✕ folga, ↺ voltar ao semanal) e **não altera o horário semanal**. Quando o horário semanal muda, os dias de hoje em diante acompanham a mudança, exceto o que foi mudado só para um dia; os dias passados e as rotas já aprovadas ou enviadas nunca mudam.
-O horário pode ser importado ou exportado em CSV (`Motorista;Viatura;Capacidade;Seg;Ter;Qua;Qui;Sex;Sáb;Dom`) para trabalhar no Excel.
+### Viaturas e horário semanal dos motoristas (US19)
+- **Aba Viaturas**: a lista de viaturas da corporação (matrícula, tipo, lugares, disponível). Fica guardada; tire o visto de *Disponível* quando a viatura vai à oficina.
+- **Aba Horários semanais**: preenche-se uma vez o horário de cada motorista para cada dia da semana (`07:00-15:00`, `7-15`; vazio = folga). **Horário partido**: `12:00-18:00 + 21:30-23:00`. A **viatura habitual é opcional**: quem não tem recebe, em cada dia, uma viatura disponível que esteja livre a essa hora (a mesma nos dois períodos, se possível).
+- Cada dia da listagem já aparece com os motoristas desse dia da semana. O que muda só num dia (folga, troca de viatura, horas diferentes, mais um período) faz-se no passo 2 da **Distribuição do dia** (✎ mudar, ✕ folga, ↺ voltar ao semanal) e **não altera o horário semanal**. Quando o horário semanal muda, os dias de hoje em diante acompanham, exceto o que foi mudado só para um dia; os dias passados e as rotas aprovadas ou enviadas nunca mudam.
+- Com horário partido há uma rota por período; no ecrã do motorista aparecem os botões de cada período.
+- O horário pode ser importado/exportado em CSV (`Motorista;Viatura;Capacidade;Seg;…;Dom`) para trabalhar no Excel. O que se escreve na aba fica guardado no browser como rascunho até carregar em **Guardar**.
+
+### Cópias de segurança automáticas
+Sempre que o servidor arranca, guarda uma cópia da base de dados do dia em `copias_bd/auto_AAAA-MM-DD_rotacerta.db` (ficam as últimas 14; as cópias feitas à mão nessa pasta nunca são apagadas). Para voltar atrás: parar o servidor, copiar a cópia escolhida para `rotacerta.db` e arrancar de novo.
 
 ### Reconhecer a mesma casa (US20)
 A morada é separada em rua, porta, andar, código postal e freguesia. A mesma casa é reconhecida, por ordem: pelo **mesmo utente com a mesma porta**, pelo **código postal + porta**, ou pela **rua + porta + freguesia** (ignorando "Nº", andar, pontuação e abreviaturas como "R." e "Tv."). Se for só parecida, a central vê **"É a mesma que…?"** e confirma com um clique; essa escrita passa a ser reconhecida sozinha.

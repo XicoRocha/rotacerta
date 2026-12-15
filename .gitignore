@@ -26,5 +26,6 @@ postback*.pdf
 
 # base de dados local e caches de Python
 *.db
+copias_bd/
 __pycache__/
 .pytest_cache/
