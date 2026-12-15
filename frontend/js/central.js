@@ -54,18 +54,22 @@ $("#listagem").onchange = escolherListagem;
 // ---------- 2. horários do dia (US04; vêm do horário semanal, US19)
 const NOMES_DIA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 function diaDaSemana(iso) { const [y, m, d] = iso.split("-").map(Number); const dt = new Date(y, m - 1, d); return `${NOMES_DIA[dt.getDay()]}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`; }
-let turnosDoDia = [];
+let turnosDoDia = [], turnoEmEdicao = null;
+function acabarEdicao() {
+  turnoEmEdicao = null; $("#btnCancelarEdicao").hidden = true; $("#btnTurno").textContent = "Guardar só para este dia";
+}
 async function carregarTurnos() {
   if (!dataAtual) return;
   const [ts, folgas] = await Promise.all([api(`/api/turnos?data=${dataAtual}`), api(`/api/turnos/folgas?data=${dataAtual}`)]);
-  turnosDoDia = ts;
+  turnosDoDia = ts; acabarEdicao();
   $("#diaSemana").textContent = diaDaSemana(dataAtual);
   $("#tabTurnos").innerHTML = ts.length ? ts.map((t) => {
     const soHoje = t.origem === "dia"
       ? `<span class="pilula sohoje" title="${t.horario_semanal ? `Mudado só para este dia. Horário semanal: ${t.horario_semanal}` : "Acrescentado só para este dia"}">só hoje</span>` : "";
     const repor = t.origem === "dia" && t.horario_semanal
       ? `<button class="mini" title="Voltar ao horário semanal (${t.horario_semanal})" data-repor="${t.motorista_id}">↺</button>` : "";
-    return `<tr><td>${esc(t.motorista)}${soHoje}</td><td>${esc(t.viatura)}</td><td class="num">${t.capacidade}</td><td>${t.inicio}–${t.fim}</td>
+    const viatura = t.viatura ? esc(t.viatura) : `<span class="pilula nenhuma" title="Não há viatura disponível livre a esta hora: escolha uma com ✎ ou acrescente na aba Viaturas">sem viatura</span>`;
+    return `<tr><td>${esc(t.motorista)}${soHoje}</td><td>${viatura}</td><td class="num">${t.capacidade ?? ""}</td><td>${t.inicio}–${t.fim}</td>
       <td class="acoes"><button class="mini" title="Mudar só neste dia" data-editar="${t.id}">✎</button>${repor}<button class="mini" title="Tirar deste dia (folga)" data-apagar-turno="${t.id}" data-nome="${esc(t.motorista)}">✕</button></td></tr>`;
   }).join("")
     : `<tr><td colspan="5" class="dica">Ainda não há horários para ${dataAtual}. Preencha o <a href="#horarios">horário semanal</a> ou acrescente aqui um motorista só para este dia.</td></tr>`;
@@ -86,9 +90,10 @@ $("#passo2").addEventListener("click", async (ev) => {
   const e = ev.target.closest("[data-editar]");
   if (e) {
     const t = turnosDoDia.find((x) => x.id === Number(e.dataset.editar));
-    $("#tMotorista").value = t.motorista; $("#tViatura").value = t.viatura; $("#tCap").value = t.capacidade;
+    $("#tMotorista").value = t.motorista; $("#tViatura").value = t.viatura || ""; $("#tCap").value = t.capacidade || "";
     $("#tInicio").value = t.inicio; $("#tFim").value = t.fim; $("#tInicio").focus();
-    return mensagem($("#msgTurnos"), `Mude as horas ou a viatura de ${t.motorista} e carregue em «Guardar só para este dia».`, "aviso");
+    turnoEmEdicao = t.id; $("#btnCancelarEdicao").hidden = false; $("#btnTurno").textContent = `Guardar ${t.motorista} ${t.inicio}–${t.fim} só neste dia`;
+    return mensagem($("#msgTurnos"), `Mude as horas ou a viatura de ${t.motorista} (${t.inicio}–${t.fim}) e carregue em «Guardar». Para acrescentar outro período, cancele e preencha as horas novas.`, "aviso");
   }
   const b = ev.target.closest("[data-apagar-turno]");
   if (!b || !confirm(`Tirar ${b.dataset.nome} deste dia (${diaDaSemana(dataAtual)})? O horário semanal não muda.`)) return;
@@ -101,12 +106,18 @@ $("#passo2").addEventListener("click", async (ev) => {
 });
 $("#btnTurno").onclick = async () => {
   try {
-    await api("/api/turnos", json("POST", { data: dataAtual, motorista: $("#tMotorista").value, viatura: $("#tViatura").value,
-      capacidade: Number($("#tCap").value), inicio: $("#tInicio").value, fim: $("#tFim").value }));
+    await api("/api/turnos", json("POST", { data: dataAtual, motorista: $("#tMotorista").value, viatura: $("#tViatura").value || null,
+      capacidade: $("#tCap").value ? Number($("#tCap").value) : null, inicio: $("#tInicio").value, fim: $("#tFim").value, turno_id: turnoEmEdicao }));
+    acabarEdicao();
     mensagem($("#msgTurnos"), "Turno guardado só para este dia.");
     await carregarTurnos(); await carregarRotas();
   } catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }
 };
+$("#btnCancelarEdicao").onclick = () => { acabarEdicao(); mensagem($("#msgTurnos"), ""); };
+$("#tViatura").addEventListener("change", () => {   // lugares da viatura escolhida da lista
+  const v = (typeof viaturasGuardadas !== "undefined" ? viaturasGuardadas : []).find((x) => x.matricula.toLowerCase() === $("#tViatura").value.trim().toLowerCase());
+  if (v) $("#tCap").value = v.capacidade;
+});
 $("#btnTurnosExemplo").onclick = async () => {
   try { const r = await api("/api/turnos/exemplo", { method: "POST" }); mensagem($("#msgTurnos"), `${r.turnos_importados} turnos importados.`); await carregarTurnos(); }
   catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }

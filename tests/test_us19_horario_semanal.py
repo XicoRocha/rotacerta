@@ -191,3 +191,100 @@ def test_US19_base_de_dados_antiga_recebe_as_colunas_novas(tmp_path):
     assert nova.execute("SELECT origem FROM turno").fetchone()[0] == "dia"      # turnos antigos ficam como estavam
     assert nova.execute("SELECT viatura_habitual_id FROM motorista").fetchone()[0] is None
     assert servicos.listar_turnos(nova, "2026-12-04")[0]["inicio"] == "07:00"
+
+
+# ---------------------------------------------------------------- viaturas disponíveis
+def test_US19_lista_de_viaturas_guarda_valida_e_guarda_historico(cliente):
+    r = cliente.put("/api/viaturas", json={"viaturas": [{"matricula": "VDTD 01", "capacidade": 4},
+                                                        {"matricula": "vdtd 01", "capacidade": 0}]})
+    msg = r.json()["detail"]["mensagem"]
+    assert r.status_code == 400 and "repetida" in msg and "lugares" in msg
+    v = cliente.put("/api/viaturas", json={"viaturas": [{"matricula": "VDTD 01", "capacidade": 4},
+                                                        {"matricula": "ABTD 07", "tipo": "ABTD", "capacidade": 2}]}).json()
+    assert [(x["matricula"], x["tipo"], x["ativa"]) for x in v] == [("ABTD 07", "ABTD", True), ("VDTD 01", "VDTD", True)]
+    _guardar(cliente, ("Ana", "VDTD 01", UTEIS))
+    _turnos(cliente, SEXTA)                                   # VDTD 01 passa a ter histórico
+    v = cliente.put("/api/viaturas", json={"viaturas": [{"matricula": "ABTD 07", "capacidade": 2}]}).json()
+    assert [(x["matricula"], x["ativa"]) for x in v] == [("ABTD 07", True), ("VDTD 01", False)]
+    assert cliente.get("/api/horario-semanal").json()[0]["viatura"] == ""   # deixou de ser a habitual da Ana
+
+
+def test_US19_sem_viatura_livre_nao_distribui_e_diz_quem_falta(cliente):
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
+    _guardar(cliente, ("Ana", "", UTEIS))                     # não há viaturas na lista
+    assert _turnos(cliente, SEXTA)["Ana"]["viatura"] is None
+    r = cliente.post("/api/listagens/1/distribuir", json={})
+    assert r.status_code == 409 and "falta escolher a viatura de: Ana (07:00–15:00)" in r.json()["detail"]["mensagem"]
+
+
+def test_US19_mudar_so_um_periodo_de_um_horario_partido(cliente):
+    cliente.put("/api/viaturas", json={"viaturas": [{"matricula": "VDTD 01", "capacidade": 4}]})
+    _guardar(cliente, ("Joaquim", "VDTD 01", ["12-18 + 21:30-23"] * 5 + ["", ""]))
+    noite = [t for t in cliente.get(f"/api/turnos?data={SEXTA}").json() if t["inicio"] == "21:30"][0]
+    r = cliente.post("/api/turnos", json={"data": SEXTA, "motorista": "Joaquim", "viatura": "VDTD 01",
+                                          "inicio": "21:00", "fim": "23:30", "turno_id": noite["id"]})
+    assert r.status_code == 201
+    periodos = [(t["inicio"], t["fim"], t["origem"]) for t in cliente.get(f"/api/turnos?data={SEXTA}").json()]
+    assert periodos == [("12:00", "18:00", "dia"), ("21:00", "23:30", "dia")]
+    r = cliente.post("/api/turnos", json={"data": SEXTA, "motorista": "Joaquim", "viatura": "VDTD 01",
+                                          "inicio": "17:00", "fim": "22:00", "turno_id": noite["id"]})
+    assert r.status_code == 400 and "sobrepõe" in r.json()["detail"]["mensagem"]
+
+
+def test_US19_motorista_com_dois_periodos_abre_a_rota_de_cada_um(cliente, antes_do_dia):
+    cliente.put("/api/viaturas", json={"viaturas": [{"matricula": f"VDTD 0{k}", "capacidade": 4} for k in range(1, 6)]})
+    cliente.post("/api/horario-semanal/exemplo")
+    semanal = cliente.get("/api/horario-semanal").json()
+    semanal[0]["dias"][4] = "07:00-12:00 + 13:00-15:00"       # Motorista A com horário partido à sexta
+    cliente.put("/api/horario-semanal", json={"motoristas": semanal})
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
+    for p in cliente.get("/api/listagens/1/pontos").json():
+        cliente.patch(f"/api/pontos/{p['id']}", json={"lat": 41.10, "lon": -8.60})
+    assert cliente.post("/api/listagens/1/distribuir", json={}).status_code == 200
+    rotas_a = [r for r in cliente.get("/api/listagens/1/rotas").json()["rotas"] if r["motorista"] == "Motorista A"]
+    assert [(r["inicio"], r["fim"]) for r in rotas_a] == [("07:00", "12:00"), ("13:00", "15:00")]
+    for r in rotas_a:
+        cliente.patch(f"/api/rotas/{r['id']}", json={"estado": "aprovada"})
+    mid = rotas_a[0]["motorista_id"]
+    tarde = cliente.get(f"/api/motoristas/{mid}/rota?data={SEXTA}&turno_id={rotas_a[1]['turno_id']}").json()
+    assert (tarde["inicio"], [p["inicio"] for p in tarde["periodos"]]) == ("13:00", ["07:00", "13:00"])
+
+
+# ---------------------------------------------------------------- dados que não se perdem
+def test_US19_base_de_dados_da_primeira_versao_do_horario_semanal_e_migrada(tmp_path):
+    caminho = tmp_path / "manha.db"
+    con = sqlite3.connect(caminho)
+    con.executescript("""
+        CREATE TABLE motorista (id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE, modo_preferido TEXT NOT NULL DEFAULT 'navegacao',
+                                viatura_habitual_id INTEGER REFERENCES viatura(id));
+        CREATE TABLE viatura (id INTEGER PRIMARY KEY, matricula TEXT NOT NULL UNIQUE, tipo TEXT NOT NULL DEFAULT 'VDTD', capacidade INTEGER NOT NULL);
+        CREATE TABLE turno (id INTEGER PRIMARY KEY, data TEXT NOT NULL, motorista_id INTEGER NOT NULL REFERENCES motorista(id),
+                            viatura_id INTEGER NOT NULL REFERENCES viatura(id), inicio INTEGER NOT NULL, fim INTEGER NOT NULL CHECK (fim > inicio),
+                            origem TEXT NOT NULL DEFAULT 'dia', UNIQUE (data, motorista_id));
+        CREATE TABLE horario_semanal (motorista_id INTEGER NOT NULL, dia INTEGER NOT NULL, inicio INTEGER NOT NULL, fim INTEGER NOT NULL,
+                                      PRIMARY KEY (motorista_id, dia));
+        INSERT INTO viatura (matricula, capacidade) VALUES ('VDTD 01', 6);
+        INSERT INTO motorista (nome, viatura_habitual_id) VALUES ('André Pinheiro', 1);
+        INSERT INTO horario_semanal VALUES (1, 0, 570, 1050), (1, 4, 570, 1050);
+        INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim, origem) VALUES ('2026-12-04', 1, 1, 570, 1050, 'semanal');""")
+    con.commit(); con.close()
+    nova = ligar(caminho)
+    assert servicos.horario_semanal(nova)[0]["dias"][:2] == ["09:30-17:30", ""]
+    assert servicos.listar_turnos(nova, "2026-12-04")[0]["viatura"] == "VDTD 01"
+    nova.execute("INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim) VALUES ('2026-12-04', 1, NULL, 1290, 1380)")
+    assert len(servicos.listar_turnos(nova, "2026-12-04")) == 2      # agora aceita dois períodos e viatura vazia
+
+
+def test_US19_copia_de_seguranca_diaria_da_base_de_dados(tmp_path):
+    from backend.app.dados.bd import copia_de_seguranca
+    caminho = tmp_path / "rotacerta.db"
+    con = ligar(caminho); con.execute("INSERT INTO motorista (nome) VALUES ('Ana')"); con.commit(); con.close()
+    copia = copia_de_seguranca(caminho)
+    assert copia.parent.name == "copias_bd" and copia.name.startswith("auto_")
+    assert sqlite3.connect(copia).execute("SELECT nome FROM motorista").fetchone()[0] == "Ana"
+    (copia.parent / "rotacerta_manual.db").write_bytes(b"")        # cópias feitas à mão nunca são apagadas
+    for dia in range(1, 20):
+        (copia.parent / f"auto_2026-11-{dia:02d}_rotacerta.db").write_bytes(b"")
+    copia_de_seguranca(caminho, guardar=14)
+    assert len(list(copia.parent.glob("auto_*_rotacerta.db"))) == 14
+    assert copia.exists() and (copia.parent / "rotacerta_manual.db").exists()
