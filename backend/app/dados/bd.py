@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS perna (
 CREATE TABLE IF NOT EXISTS motorista (
     id INTEGER PRIMARY KEY,
     nome TEXT NOT NULL UNIQUE,
-    modo_preferido TEXT NOT NULL DEFAULT 'navegacao' CHECK (modo_preferido IN ('navegacao', 'lista'))
+    modo_preferido TEXT NOT NULL DEFAULT 'navegacao' CHECK (modo_preferido IN ('navegacao', 'lista')),
+    viatura_habitual_id INTEGER REFERENCES viatura(id)   -- US19: preenchido = está no horário semanal
 );
 CREATE TABLE IF NOT EXISTS viatura (
     id INTEGER PRIMARY KEY,
@@ -75,7 +76,22 @@ CREATE TABLE IF NOT EXISTS turno (
     viatura_id INTEGER NOT NULL REFERENCES viatura(id),
     inicio INTEGER NOT NULL,
     fim INTEGER NOT NULL CHECK (fim > inicio),
+    origem TEXT NOT NULL DEFAULT 'dia',   -- US19: 'semanal' (veio do horário semanal) ou 'dia' (só este dia)
     UNIQUE (data, motorista_id)
+);
+-- US19: horário semanal de cada motorista (dia 0 = segunda ... 6 = domingo); sem linha = folga
+CREATE TABLE IF NOT EXISTS horario_semanal (
+    motorista_id INTEGER NOT NULL REFERENCES motorista(id) ON DELETE CASCADE,
+    dia INTEGER NOT NULL CHECK (dia BETWEEN 0 AND 6),
+    inicio INTEGER NOT NULL,
+    fim INTEGER NOT NULL CHECK (fim > inicio),
+    PRIMARY KEY (motorista_id, dia)
+);
+-- US19: motorista que tem horário semanal nesse dia mas não trabalha (folga, férias, troca)
+CREATE TABLE IF NOT EXISTS turno_folga (
+    data TEXT NOT NULL,
+    motorista_id INTEGER NOT NULL REFERENCES motorista(id) ON DELETE CASCADE,
+    PRIMARY KEY (data, motorista_id)
 );
 CREATE TABLE IF NOT EXISTS rota (
     id INTEGER PRIMARY KEY,
@@ -125,6 +141,8 @@ CREATE INDEX IF NOT EXISTS ponto_rua_porta ON ponto (rua_norm, porta);
 # colunas acrescentadas depois da primeira versão (bases de dados antigas recebem-nas sem perder dados)
 COLUNAS_NOVAS = {
     "servico": [("processo", "TEXT")],
+    "motorista": [("viatura_habitual_id", "INTEGER REFERENCES viatura(id)")],
+    "turno": [("origem", "TEXT NOT NULL DEFAULT 'dia'")],
     "ponto": [("rua_norm", "TEXT"), ("porta", "TEXT"), ("codigo_postal", "TEXT"), ("freguesia_norm", "TEXT"),
               ("sugestao_id", "INTEGER REFERENCES ponto(id) ON DELETE SET NULL")],
 }

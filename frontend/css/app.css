@@ -10,7 +10,8 @@ header.topo h1 small { font-size: 12px; font-weight: 400; color: #9fb3c8; margin
 header.topo nav { margin-left: auto; display: flex; gap: 6px; }
 header.topo nav a { color: #c9d4e2; text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 14px; }
 header.topo nav a.ativo, header.topo nav a:hover { background: #2a3c58; color: #fff; }
-main.grelha { display: grid; grid-template-columns: minmax(360px, 460px) 1fr; gap: 16px; padding: 16px; height: calc(100vh - 58px); }
+main.grelha { display: grid; grid-template-columns: minmax(360px, 460px) 1fr; gap: 16px; padding: 16px; height: calc(100vh - 100px); }
+[hidden] { display: none !important; }
 .coluna { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .cartao { background: var(--branco); border: 1px solid var(--linha); border-radius: 10px; padding: 14px; }
 .cartao h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
@@ -82,3 +83,26 @@ tr.clicavel { cursor: pointer; } tr.clicavel:hover, tr.sel { background: var(--t
 /* ---- Moradas: sugestão "é a mesma?" (US20) ---- */
 .sugestao { margin-top: 4px; font-size: 13px; color: #7a5a00; }
 .sugestao button { margin-left: 6px; }
+
+/* ---- Abas da central e horário semanal (US19) ---- */
+.abas { display: flex; gap: 4px; padding: 0 20px; background: var(--navy); border-top: 1px solid #2a3c58; }
+.abas button { background: transparent; color: #c9d4e2; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 9px 14px; }
+.abas button[aria-selected="true"] { color: #fff; border-bottom-color: var(--teal); font-weight: 600; }
+.abas button:hover { color: #fff; }
+main.pagina { padding: 16px; max-width: 1280px; }
+.tabela-larga { overflow-x: auto; }
+table.semanal td { padding: 4px 3px; }
+table.semanal input { width: 100%; min-width: 0; padding: 5px 6px; }
+table.semanal td.dia input { width: 104px; text-align: center; font-variant-numeric: tabular-nums; }
+table.semanal td.dia input:placeholder-shown { background: #f3f5f8; }
+table.semanal input.invalido { border-color: var(--vermelho); background: #fbe9e7; }
+table.semanal td.cap input { width: 52px; }
+table.semanal td.acoes { white-space: nowrap; }
+details.importar { margin-top: 14px; }
+details.importar summary { cursor: pointer; color: var(--azul); }
+.diasemana { font-weight: 400; color: var(--cinza); font-size: 13px; }
+.pilula.sohoje { background: #fff4d6; color: #7a5a00; margin-left: 4px; }
+.folgas { font-size: 13px; color: var(--cinza); margin-top: 6px; }
+.folgas button { margin-left: 4px; }
+#tabTurnos td:not(:first-child) { white-space: nowrap; }
+#tabTurnos td.acoes button { margin-left: 2px; }

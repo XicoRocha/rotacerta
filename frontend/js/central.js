@@ -51,29 +51,60 @@ $("#btnExemplo").onclick = () => importar("rotacerta");
 $("#btnExemploPdf").onclick = () => importar("pdf");
 $("#listagem").onchange = escolherListagem;
 
-// ---------- 2. horários (US04)
+// ---------- 2. horários do dia (US04; vêm do horário semanal, US19)
+const NOMES_DIA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+function diaDaSemana(iso) { const [y, m, d] = iso.split("-").map(Number); const dt = new Date(y, m - 1, d); return `${NOMES_DIA[dt.getDay()]}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`; }
+let turnosDoDia = [];
 async function carregarTurnos() {
-  const ts = await api(`/api/turnos?data=${dataAtual}`);
-  $("#tabTurnos").innerHTML = ts.length ? ts.map((t) => `<tr><td>${t.motorista}</td><td>${t.viatura}</td><td class="num">${t.capacidade}</td><td>${t.inicio}–${t.fim}</td><td><button style="padding:2px 8px" title="Apagar turno" data-apagar-turno="${t.id}" data-nome="${t.motorista}">✕</button></td></tr>`).join("")
-    : `<tr><td colspan="5" class="dica">Ainda não há horários para ${dataAtual}.</td></tr>`;
+  if (!dataAtual) return;
+  const [ts, folgas] = await Promise.all([api(`/api/turnos?data=${dataAtual}`), api(`/api/turnos/folgas?data=${dataAtual}`)]);
+  turnosDoDia = ts;
+  $("#diaSemana").textContent = diaDaSemana(dataAtual);
+  $("#tabTurnos").innerHTML = ts.length ? ts.map((t) => {
+    const soHoje = t.origem === "dia"
+      ? `<span class="pilula sohoje" title="${t.horario_semanal ? `Mudado só para este dia. Horário semanal: ${t.horario_semanal}` : "Acrescentado só para este dia"}">só hoje</span>` : "";
+    const repor = t.origem === "dia" && t.horario_semanal
+      ? `<button class="mini" title="Voltar ao horário semanal (${t.horario_semanal})" data-repor="${t.motorista_id}">↺</button>` : "";
+    return `<tr><td>${esc(t.motorista)}${soHoje}</td><td>${esc(t.viatura)}</td><td class="num">${t.capacidade}</td><td>${t.inicio}–${t.fim}</td>
+      <td class="acoes"><button class="mini" title="Mudar só neste dia" data-editar="${t.id}">✎</button>${repor}<button class="mini" title="Tirar deste dia (folga)" data-apagar-turno="${t.id}" data-nome="${esc(t.motorista)}">✕</button></td></tr>`;
+  }).join("")
+    : `<tr><td colspan="5" class="dica">Ainda não há horários para ${dataAtual}. Preencha o <a href="#horarios">horário semanal</a> ou acrescente aqui um motorista só para este dia.</td></tr>`;
+  $("#folgas").innerHTML = folgas.length ? `<div class="folgas">De folga neste dia: ${folgas.map((f) =>
+    `${esc(f.motorista)} <small>(semanal ${f.horario_semanal || "—"})</small><button class="mini" data-repor="${f.motorista_id}">Repor</button>`).join(" · ")}</div>` : "";
   $("#passo2").classList.toggle("feito", ts.length > 0);
 }
-$("#tabTurnos").onclick = async (ev) => {
-  const b = ev.target.closest("[data-apagar-turno]");
-  if (!b || !confirm(`Apagar o turno de ${b.dataset.nome}?`)) return;
+async function reporSemanal(motoristaId) {
   try {
-    const r = await api(`/api/turnos/${b.dataset.apagarTurno}`, { method: "DELETE" });
-    mensagem($("#msgTurnos"), r.rotas_removidas ? "Turno apagado. A rota proposta deste motorista foi removida: distribua de novo." : "Turno apagado.",
-      r.rotas_removidas ? "aviso" : "ok");
+    await api("/api/turnos/repor", json("POST", { data: dataAtual, motorista_id: Number(motoristaId) }));
+    mensagem($("#msgTurnos"), "Voltou ao horário semanal neste dia.");
     await carregarTurnos(); await carregarRotas();
   } catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }
-};
+}
+$("#passo2").addEventListener("click", async (ev) => {
+  const r = ev.target.closest("[data-repor]");
+  if (r) return reporSemanal(r.dataset.repor);
+  const e = ev.target.closest("[data-editar]");
+  if (e) {
+    const t = turnosDoDia.find((x) => x.id === Number(e.dataset.editar));
+    $("#tMotorista").value = t.motorista; $("#tViatura").value = t.viatura; $("#tCap").value = t.capacidade;
+    $("#tInicio").value = t.inicio; $("#tFim").value = t.fim; $("#tInicio").focus();
+    return mensagem($("#msgTurnos"), `Mude as horas ou a viatura de ${t.motorista} e carregue em «Guardar só para este dia».`, "aviso");
+  }
+  const b = ev.target.closest("[data-apagar-turno]");
+  if (!b || !confirm(`Tirar ${b.dataset.nome} deste dia (${diaDaSemana(dataAtual)})? O horário semanal não muda.`)) return;
+  try {
+    const res = await api(`/api/turnos/${b.dataset.apagarTurno}`, { method: "DELETE" });
+    mensagem($("#msgTurnos"), (res.folga ? `${b.dataset.nome} fica de folga neste dia.` : "Turno apagado.") +
+      (res.rotas_removidas ? " A rota proposta deste motorista foi removida: distribua de novo." : ""), res.rotas_removidas ? "aviso" : "ok");
+    await carregarTurnos(); await carregarRotas();
+  } catch (err) { mensagem($("#msgTurnos"), err.message, "erro"); }
+});
 $("#btnTurno").onclick = async () => {
   try {
     await api("/api/turnos", json("POST", { data: dataAtual, motorista: $("#tMotorista").value, viatura: $("#tViatura").value,
       capacidade: Number($("#tCap").value), inicio: $("#tInicio").value, fim: $("#tFim").value }));
-    mensagem($("#msgTurnos"), "Turno guardado.");
-    await carregarTurnos();
+    mensagem($("#msgTurnos"), "Turno guardado só para este dia.");
+    await carregarTurnos(); await carregarRotas();
   } catch (e) { mensagem($("#msgTurnos"), e.message, "erro"); }
 };
 $("#btnTurnosExemplo").onclick = async () => {

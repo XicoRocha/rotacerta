@@ -8,7 +8,7 @@ def test_US04_registar_turno(cliente):
     turnos = cliente.get("/api/turnos?data=2026-12-04").json()
     assert turnos == [{"id": r.json()["id"], "data": "2026-12-04", "inicio": "08:00", "fim": "16:00",
                        "motorista_id": turnos[0]["motorista_id"], "motorista": "Motorista Z",
-                       "viatura": "VDTD 09", "capacidade": 3}]
+                       "viatura": "VDTD 09", "capacidade": 3, "origem": "dia", "horario_semanal": None}]
 
 
 def test_US04_horario_invalido_e_recusado(cliente):
