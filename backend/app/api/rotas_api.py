@@ -2,7 +2,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from .. import servicos as s
@@ -39,6 +39,23 @@ class NovoTurno(BaseModel):
     capacidade: int = 4
     inicio: str = Field(..., examples=["08:00"])
     fim: str = Field(..., examples=["16:00"])
+
+
+class MotoristaSemanal(BaseModel):
+    motorista: str
+    viatura: str
+    capacidade: int = 4
+    dias: List[str] = Field(..., min_length=7, max_length=7, description="Seg..Dom; vazio = folga",
+                            examples=[["07:00-15:00"] * 5 + ["", ""]])
+
+
+class HorarioSemanal(BaseModel):
+    motoristas: List[MotoristaSemanal]
+
+
+class ReporTurno(BaseModel):
+    data: str
+    motorista_id: int
 
 
 class PedidoDistribuir(BaseModel):
@@ -146,7 +163,7 @@ def fixos():
 # ---- turnos (US04)
 @router.get("/turnos")
 def turnos(data: str, con=Depends(get_con)):
-    return s.listar_turnos(con, data)
+    return _executar(s.listar_turnos, con, data)
 
 
 @router.post("/turnos", status_code=201)
@@ -158,6 +175,45 @@ def novo_turno(t: NovoTurno, con=Depends(get_con)):
 @router.delete("/turnos/{turno_id}")
 def apagar_turno(turno_id: int, con=Depends(get_con)):
     return _executar(s.apagar_turno, con, turno_id)
+
+
+@router.get("/turnos/folgas")
+def folgas(data: str, con=Depends(get_con)):
+    return _executar(s.folgas_do_dia, con, data)
+
+
+@router.post("/turnos/repor")
+def repor_turno(corpo: ReporTurno, con=Depends(get_con)):
+    return _executar(s.repor_semanal, con, corpo.data, corpo.motorista_id)
+
+
+# ---- horário semanal (US19)
+@router.get("/horario-semanal")
+def ver_horario_semanal(con=Depends(get_con)):
+    return s.horario_semanal(con)
+
+
+@router.get("/horario-semanal/ficheiro.csv")
+def exportar_horario_semanal(con=Depends(get_con)):
+    linhas = ["Motorista;Viatura;Capacidade;" + ";".join(s.DIAS_SEMANA)]
+    linhas += [f"{m['motorista']};{m['viatura']};{m['capacidade']};" + ";".join(m["dias"]) for m in s.horario_semanal(con)]
+    return Response("\ufeff" + "\r\n".join(linhas) + "\r\n", media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="horario_semanal.csv"'})
+
+
+@router.put("/horario-semanal")
+def guardar_horario_semanal(corpo: HorarioSemanal, con=Depends(get_con)):
+    return _executar(s.guardar_horario_semanal, con, [m.model_dump() for m in corpo.motoristas])
+
+
+@router.post("/horario-semanal/importar")
+async def importar_horario_semanal(ficheiro: UploadFile = File(...), con=Depends(get_con)):
+    return _executar(s.importar_horario_semanal, con, await ficheiro.read())
+
+
+@router.post("/horario-semanal/exemplo")
+def horario_semanal_exemplo(con=Depends(get_con)):
+    return _executar(s.importar_horario_semanal, con, (PASTA_EXEMPLOS / "horario_semanal.csv").read_bytes())
 
 
 @router.post("/turnos/importar", status_code=201)
