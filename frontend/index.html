@@ -17,11 +17,13 @@
     <section class="cartao" id="passo1">
       <h2><span class="n">1</span>Importar listagem</h2>
       <div class="linha">
-        <select id="fonte" aria-label="Fonte do ficheiro"><option value="sgtd">SGTD (CSV)</option><option value="decimal">Decimal (CSV)</option><option value="pdf">Listagem de Transportados (PDF)</option></select>
-        <input type="file" id="ficheiro" accept=".csv,.pdf" aria-label="Ficheiro da listagem">
+        <input type="file" id="ficheiro" accept=".pdf,.csv,.json" aria-label="Ficheiro da listagem">
         <button class="prim" id="btnImportar">Importar</button> <button id="btnReimportar" hidden>Importar de novo</button>
       </div>
-      <p class="dica">Sem ficheiro à mão? <button class="mini" id="btnExemplo">Usar o ficheiro de exemplo</button></p>
+      <p class="dica">Aceita o PDF da Decimal ou o formato RotaCerta (CSV/JSON): o formato é reconhecido sozinho.
+        <a href="/api/formato/modelo.csv">Descarregar o modelo do formato RotaCerta</a>.</p>
+      <p class="dica">Sem ficheiro à mão? <button class="mini" id="btnExemploPdf">Exemplo: PDF da Decimal</button>
+        <button class="mini" id="btnExemplo">Exemplo: formato RotaCerta</button></p>
       <div id="msgImportar"></div>
       <div class="linha" style="margin-top:8px"><label for="listagem">Listagem ativa</label><select id="listagem"></select></div>
     </section>
