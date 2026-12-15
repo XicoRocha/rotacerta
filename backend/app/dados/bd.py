@@ -1,5 +1,6 @@
 """Camada de dados — base de dados SQLite (biblioteca padrão do Python, sem ORM)."""
 import sqlite3
+from datetime import date
 from pathlib import Path
 
 ESQUEMA = """
@@ -61,23 +62,25 @@ CREATE TABLE IF NOT EXISTS motorista (
     id INTEGER PRIMARY KEY,
     nome TEXT NOT NULL UNIQUE,
     modo_preferido TEXT NOT NULL DEFAULT 'navegacao' CHECK (modo_preferido IN ('navegacao', 'lista')),
-    viatura_habitual_id INTEGER REFERENCES viatura(id)   -- US19: preenchido = está no horário semanal
+    viatura_habitual_id INTEGER REFERENCES viatura(id),   -- US19: opcional
+    no_horario INTEGER NOT NULL DEFAULT 0                 -- US19: 1 = está no horário semanal
 );
 CREATE TABLE IF NOT EXISTS viatura (
     id INTEGER PRIMARY KEY,
     matricula TEXT NOT NULL UNIQUE,
     tipo TEXT NOT NULL DEFAULT 'VDTD',
-    capacidade INTEGER NOT NULL CHECK (capacidade > 0)
+    capacidade INTEGER NOT NULL CHECK (capacidade > 0),
+    ativa INTEGER NOT NULL DEFAULT 1   -- US19: 0 = não disponível (oficina, abatida)
 );
 CREATE TABLE IF NOT EXISTS turno (
     id INTEGER PRIMARY KEY,
     data TEXT NOT NULL,
     motorista_id INTEGER NOT NULL REFERENCES motorista(id),
-    viatura_id INTEGER NOT NULL REFERENCES viatura(id),
+    viatura_id INTEGER REFERENCES viatura(id),   -- vazio = falta escolher a viatura neste dia
     inicio INTEGER NOT NULL,
     fim INTEGER NOT NULL CHECK (fim > inicio),
     origem TEXT NOT NULL DEFAULT 'dia',   -- US19: 'semanal' (veio do horário semanal) ou 'dia' (só este dia)
-    UNIQUE (data, motorista_id)
+    UNIQUE (data, motorista_id, inicio)   -- um motorista pode ter vários períodos no mesmo dia (horário partido)
 );
 -- US19: horário semanal de cada motorista (dia 0 = segunda ... 6 = domingo); sem linha = folga
 CREATE TABLE IF NOT EXISTS horario_semanal (
@@ -85,7 +88,7 @@ CREATE TABLE IF NOT EXISTS horario_semanal (
     dia INTEGER NOT NULL CHECK (dia BETWEEN 0 AND 6),
     inicio INTEGER NOT NULL,
     fim INTEGER NOT NULL CHECK (fim > inicio),
-    PRIMARY KEY (motorista_id, dia)
+    PRIMARY KEY (motorista_id, dia, inicio)   -- vários períodos no mesmo dia (horário partido)
 );
 -- US19: motorista que tem horário semanal nesse dia mas não trabalha (folga, férias, troca)
 CREATE TABLE IF NOT EXISTS turno_folga (
@@ -118,6 +121,27 @@ CREATE TABLE IF NOT EXISTS por_atribuir (
 """
 
 
+def copia_de_seguranca(caminho, guardar=14):
+    """Antes de abrir a base de dados, guarda uma cópia por dia em copias_bd/ (ao lado do ficheiro) e
+    mantém as últimas `guardar`. Assim nunca se perde o trabalho da central (moradas, horários, viaturas)."""
+    caminho = Path(caminho)
+    if str(caminho) == ":memory:" or not caminho.exists():
+        return None
+    pasta = caminho.parent / "copias_bd"
+    pasta.mkdir(exist_ok=True)
+    destino = pasta / f"auto_{date.today().isoformat()}_{caminho.stem}.db"
+    if not destino.exists():
+        origem = sqlite3.connect(caminho)
+        copia = sqlite3.connect(destino)
+        with copia:
+            origem.backup(copia)
+        copia.close()
+        origem.close()
+    for antiga in sorted(pasta.glob(f"auto_*_{caminho.stem}.db"))[:-guardar]:
+        antiga.unlink()
+    return destino
+
+
 def ligar(caminho) -> sqlite3.Connection:
     """Abre (e cria, se preciso) a base de dados."""
     caminho = str(caminho)
@@ -128,6 +152,7 @@ def ligar(caminho) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     _migrar_listagem(con)
     _migrar_colunas(con)
+    _migrar_horarios(con)
     con.executescript(ESQUEMA)
     con.executescript(INDICES)
     return con
@@ -141,7 +166,8 @@ CREATE INDEX IF NOT EXISTS ponto_rua_porta ON ponto (rua_norm, porta);
 # colunas acrescentadas depois da primeira versão (bases de dados antigas recebem-nas sem perder dados)
 COLUNAS_NOVAS = {
     "servico": [("processo", "TEXT")],
-    "motorista": [("viatura_habitual_id", "INTEGER REFERENCES viatura(id)")],
+    "motorista": [("viatura_habitual_id", "INTEGER REFERENCES viatura(id)"), ("no_horario", "INTEGER NOT NULL DEFAULT 0")],
+    "viatura": [("ativa", "INTEGER NOT NULL DEFAULT 1")],
     "turno": [("origem", "TEXT NOT NULL DEFAULT 'dia'")],
     "ponto": [("rua_norm", "TEXT"), ("porta", "TEXT"), ("codigo_postal", "TEXT"), ("freguesia_norm", "TEXT"),
               ("sugestao_id", "INTEGER REFERENCES ponto(id) ON DELETE SET NULL")],
@@ -156,7 +182,39 @@ def _migrar_colunas(con):
         for nome, tipo in colunas:
             if nome not in existentes:
                 con.execute(f"ALTER TABLE {tabela} ADD COLUMN {nome} {tipo}")
+                if (tabela, nome) == ("motorista", "no_horario"):
+                    # 1.ª versão do horário semanal: estar no horário era ter viatura habitual
+                    con.execute("UPDATE motorista SET no_horario=1 WHERE viatura_habitual_id IS NOT NULL")
     con.commit()
+
+
+def _recriar(con, tabela, sql_novo, colunas):
+    """O SQLite não altera restrições (NOT NULL, UNIQUE, PRIMARY KEY): cria-se a tabela nova e copiam-se
+    os dados, mantendo os identificadores (as rotas continuam ligadas aos mesmos turnos)."""
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.executescript(f"""
+        BEGIN;
+        {sql_novo.replace(f"CREATE TABLE IF NOT EXISTS {tabela} (", f"CREATE TABLE {tabela}_nova (")}
+        INSERT INTO {tabela}_nova ({colunas}) SELECT {colunas} FROM {tabela};
+        DROP TABLE {tabela};
+        ALTER TABLE {tabela}_nova RENAME TO {tabela};
+        COMMIT;""")
+    con.execute("PRAGMA foreign_keys = ON")
+
+
+def _tabela_do_esquema(tabela):
+    inicio = ESQUEMA.index(f"CREATE TABLE IF NOT EXISTS {tabela} (")
+    return ESQUEMA[inicio:ESQUEMA.index(");", inicio) + 2]
+
+
+def _migrar_horarios(con):
+    """US19: viatura do turno passou a ser opcional e um motorista pode ter vários períodos por dia."""
+    turno = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='turno'").fetchone()
+    if turno and "UNIQUE (data, motorista_id, inicio)" not in turno["sql"]:
+        _recriar(con, "turno", _tabela_do_esquema("turno"), "id, data, motorista_id, viatura_id, inicio, fim, origem")
+    semanal = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='horario_semanal'").fetchone()
+    if semanal and "PRIMARY KEY (motorista_id, dia, inicio)" not in semanal["sql"]:
+        _recriar(con, "horario_semanal", _tabela_do_esquema("horario_semanal"), "motorista_id, dia, inicio, fim")
 
 
 def _migrar_listagem(con):

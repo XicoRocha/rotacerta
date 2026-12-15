@@ -9,13 +9,15 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .api import rotas_api
-from .dados.bd import ligar
+from .dados.bd import copia_de_seguranca, ligar
 from .servicos import (atualizar_pontos_fixos, carregar_moradas_confirmadas, desfazer_confirmacoes_aproximadas,
                        preencher_moradas_estruturadas)
 
 
 def criar_app(caminho_bd=None) -> FastAPI:
-    con = ligar(caminho_bd or config.CAMINHO_BD)
+    caminho = caminho_bd or config.CAMINHO_BD
+    copia_de_seguranca(caminho)   # uma cópia por dia em copias_bd/, antes de qualquer migração
+    con = ligar(caminho)
     moradas = config.PASTA_EXEMPLOS / "moradas_confirmadas.csv"
     if moradas.exists() and con.execute("SELECT COUNT(*) FROM ponto").fetchone()[0] == 0:
         carregar_moradas_confirmadas(con, moradas.read_bytes())

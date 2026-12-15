@@ -32,7 +32,7 @@ def test_US19_guardar_e_ler_aceita_varias_formas_de_escrever_as_horas(cliente):
     r = _guardar(cliente, ("Ana", "VDTD 01", ["7-15", "7h30-15h", "08:00 às 16:00", "folga", "", "9.15-13", ""]))
     assert r.status_code == 200 and r.json()["motoristas"] == 1
     assert cliente.get("/api/horario-semanal").json() == [{
-        "motorista_id": 1, "motorista": "Ana", "viatura": "VDTD 01", "capacidade": 4,
+        "motorista_id": 1, "motorista": "Ana", "viatura_id": 1, "viatura": "VDTD 01", "capacidade": 4,
         "dias": ["07:00-15:00", "07:30-15:00", "08:00-16:00", "", "", "09:15-13:00", ""]}]
 
 
@@ -45,10 +45,28 @@ def test_US19_horario_invalido_nao_grava_nada(cliente, texto):
     assert [m["motorista"] for m in cliente.get("/api/horario-semanal").json()] == ["Ana"]
 
 
-def test_US19_motorista_repetido_ou_sem_viatura_e_recusado(cliente):
+def test_US19_motorista_repetido_e_recusado(cliente):
     r = _guardar(cliente, ("Ana", "VDTD 01", UTEIS), ("ana", "", UTEIS))
-    msg = r.json()["detail"]["mensagem"]
-    assert r.status_code == 400 and "repetido" in msg and "falta a viatura" in msg
+    assert r.status_code == 400 and "repetido" in r.json()["detail"]["mensagem"]
+
+
+def test_US19_viatura_habitual_e_opcional_e_o_dia_recebe_uma_viatura_livre(cliente):
+    cliente.put("/api/viaturas", json={"viaturas": [{"matricula": "VDTD 01", "capacidade": 4},
+                                                    {"matricula": "VDTD 02", "capacidade": 6}]})
+    assert _guardar(cliente, ("Ana", "VDTD 01", UTEIS), ("Rui", "", UTEIS)).status_code == 200
+    sexta = _turnos(cliente, SEXTA)
+    assert sexta["Ana"]["viatura"] == "VDTD 01"     # habitual
+    assert sexta["Rui"]["viatura"] == "VDTD 02"     # a livre, sem tirar a da Ana
+
+
+def test_US19_horario_partido(cliente):
+    partido = ["12:00-18:00 + 21:30-23:00", "", "12-18 e 21h30-23h", "", "12:00-18:00 / 21:30-23:00", "", ""]
+    cliente.put("/api/viaturas", json={"viaturas": [{"matricula": "VDTD 01", "capacidade": 4}]})
+    assert _guardar(cliente, ("Joaquim", "", partido)).status_code == 200
+    assert cliente.get("/api/horario-semanal").json()[0]["dias"][2] == "12:00-18:00 + 21:30-23:00"
+    periodos = [(t["inicio"], t["fim"]) for t in cliente.get(f"/api/turnos?data={SEXTA}").json()]
+    assert periodos == [("12:00", "18:00"), ("21:30", "23:00")]
+    assert _guardar(cliente, ("Joaquim", "", ["12-18 + 17-23"] + [""] * 6)).json()["detail"]["mensagem"].endswith("os períodos sobrepõem-se")
 
 
 def test_US19_cada_dia_recebe_os_motoristas_desse_dia_da_semana(cliente):
