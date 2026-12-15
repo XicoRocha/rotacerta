@@ -34,6 +34,6 @@ def test_US03_retorno_igual_a_ida_e_ruido_ignorado():
 
 
 def test_US03_exemplo_gera_pernas_esperadas(cliente):
-    r = cliente.post("/api/listagens/exemplo?fonte=sgtd").json()
+    r = cliente.post("/api/listagens/exemplo?fonte=rotacerta").json()
     # 14 ida+retorno + 1 maca com retorno = 30; 4 só ida + 1 ruído + 1 sem freguesia = 6; 3 só retorno = 3
     assert r["n_servicos"] == 24 and r["n_pernas"] == 39

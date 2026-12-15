@@ -34,11 +34,18 @@ def hora(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-def gerar():
-    PASTA.mkdir(exist_ok=True)
-    confirmadas, sgtd, decimal = [], [], []
+COLUNAS = ["data", "processo", "utente", "rua", "porta", "andar", "codigo_postal", "freguesia", "origem", "destino",
+           "hora_recolha", "hora_consulta", "regresso", "hora_regresso", "mobilidade", "acompanhante"]
 
-    # ---- SGTD: 24 serviços
+
+def gerar():
+    """Escreve a listagem de exemplo no formato RotaCerta (US21) e a memória de moradas confirmadas.
+
+    Atenção: voltar a gerar muda as coordenadas fictícias e pode mudar os números esperados nos testes.
+    """
+    from backend.app.dominio.morada import analisar_morada  # noqa: E402
+    PASTA.mkdir(exist_ok=True)
+    confirmadas, servicos = [], []
     tipos = ["ida_retorno"] * 14 + ["so_ida"] * 4 + ["so_retorno"] * 3 + ["ruido"] + ["maca"] + ["sem_freguesia"]
     random.shuffle(tipos)
     for i, tipo in enumerate(tipos, start=1):
@@ -47,38 +54,22 @@ def gerar():
             mor = f"Rua do Exemplo {i}, 4400-999 Vila Nova de Gaia"
         h = random.choice(HOSPITAIS)
         consulta = random.choice(range(8 * 60 + 30, 11 * 60 + 31, 30))
-        linha = {"Viatura": "", "Motorista": "", "Utente": f"Utente Fictício {i:02d}", "Posição": "Sentado",
-                 "Origem": f, "Destino": h, "D.H. Ida": f"{DIA} {hora(consulta)}", "Retorno": "Não",
-                 "D.H. Retorno": "", "Embarque/Morada": mor}
+        m = analisar_morada(mor)
+        linha = {k: "" for k in COLUNAS}
+        linha.update(data=DIA, processo=str(1000 + i), utente=f"Utente Fictício {i:02d}", rua=m.rua, porta=m.porta,
+                     andar=m.andar, codigo_postal=m.codigo_postal, freguesia=m.freguesia,
+                     mobilidade="maca" if tipo == "maca" else "sentado", acompanhante="Não",
+                     origem="casa", destino=h, hora_consulta=hora(consulta), regresso="Não")
         if tipo in ("ida_retorno", "maca"):
-            linha["Retorno"] = "Sim"
-            linha["D.H. Retorno"] = f"{DIA} {hora(consulta + random.choice([90, 120, 150]))}"
-        if tipo == "maca":
-            linha["Posição"] = "Maca"
-        if tipo == "ruido":
-            linha["Retorno"] = "Sim"
-            linha["D.H. Retorno"] = linha["D.H. Ida"]
+            linha.update(regresso="Sim", hora_regresso=hora(consulta + random.choice([90, 120, 150])))
+        if tipo == "ruido":   # regresso à mesma hora da ida: ruído da exportação, é ignorado
+            linha.update(regresso="Sim", hora_regresso=hora(consulta))
         if tipo == "so_retorno":
-            linha["Origem"], linha["Destino"] = h, f
-            linha["D.H. Ida"] = f"{DIA} {hora(random.choice(range(12 * 60, 15 * 60 + 31, 30)))}"
-        sgtd.append(linha)
+            linha.update(origem=h, destino="casa", hora_consulta="",
+                         hora_recolha=hora(random.choice(range(12 * 60, 15 * 60 + 31, 30))))
+        servicos.append(linha)
         # 2 moradas novas (por confirmar) e a sem freguesia ficam fora da memória
         if tipo != "sem_freguesia" and i not in (3, 11):
-            confirmadas.append(mor)
-
-    # ---- Decimal: 10 serviços (outro formato de colunas)
-    for i in range(25, 35):
-        f, mor = morada(i)
-        h = random.choice(HOSPITAIS)
-        consulta = random.choice(range(9 * 60, 12 * 60 + 1, 30))
-        regresso = i % 3 != 0
-        decimal.append({"Data": DIA, "Hora Ida": hora(consulta),
-                        "Hora Regresso": hora(consulta + 120) if regresso else "",
-                        "Nome Utente": f"Utente Fictício {i:02d}",
-                        "Mobilidade": "Cadeira de rodas" if i == 27 else "Sentado",
-                        "Local Recolha": f, "Local Destino": h, "Morada Embarque": mor,
-                        "Regresso (S/N)": "S" if regresso else "N"})
-        if i != 30:
             confirmadas.append(mor)
 
     def escrever(nome, linhas):
@@ -87,13 +78,14 @@ def gerar():
             w.writeheader()
             w.writerows(linhas)
 
-    escrever("sgtd_2026-12-04.csv", sgtd)
-    escrever("decimal_2026-12-04.csv", decimal)
+    escrever("rotacerta_2026-12-04.csv", servicos)
 
     # moradas confirmadas em dias anteriores (memória do sistema), com coordenadas fictícias perto da freguesia
     linhas = []
     for mor in confirmadas:
-        f = next(n for n in sorted(FREGUESIAS, key=len, reverse=True) if n in mor)
+        f = next((n for n in sorted(FREGUESIAS, key=len, reverse=True) if n in mor), None)
+        if f is None:
+            continue
         lat, lon = FREGUESIAS[f]
         linhas.append({"Morada": mor, "Latitude": round(lat + random.uniform(-.005, .005), 6),
                        "Longitude": round(lon + random.uniform(-.005, .005), 6)})

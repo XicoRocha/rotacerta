@@ -4,8 +4,8 @@ O PDF de exemplo é fictício e gerado por ferramentas/gerar_pdf_exemplo.py com 
 """
 import pytest
 
-from backend.app.dominio.leitor_pdf import ler_listagem_pdf
-from backend.app.dominio.leitores import ErroImportacao
+from backend.app.conversores.decimal_pdf import ler_listagem_pdf
+from backend.app.conversores import ErroImportacao
 from backend.app.dominio.pernas import gerar_pernas
 from conftest import EXEMPLOS
 
@@ -65,9 +65,9 @@ def test_US02_pdf_acompanhante_ocupa_um_lugar(cliente):
     assert cargas == [2]                   # Proc. 9005: utente sentado + acompanhante
 
 
-def test_US02_ficheiro_que_nao_e_pdf_e_recusado(cliente):
-    r = cliente.post("/api/listagens", files={"ficheiro": ("x.csv", b"a;b\n1;2\n", "text/csv")}, data={"fonte": "pdf"})
-    assert r.status_code == 400 and "não é um PDF" in r.text
+def test_US02_ficheiro_de_formato_desconhecido_e_recusado(cliente):
+    r = cliente.post("/api/listagens", files={"ficheiro": ("x.csv", b"a;b\n1;2\n", "text/csv")})
+    assert r.status_code == 400 and "formato não reconhecido" in r.text
 
 
 def test_US02_pdf_danificado_e_recusado():

@@ -1,3 +1,4 @@
+const NOME_FONTE = { decimal_pdf: "PDF Decimal", rotacerta: "RotaCerta", sgtd: "SGTD", decimal: "Decimal" };
 // Ecrã da central: importar → horários → moradas → distribuir → ajustar, aprovar e enviar
 const mapa = criarMapa("mapa");
 const camada = mapa ? L.layerGroup().addTo(mapa) : null;
@@ -6,7 +7,7 @@ let listagemAtual = null, dataAtual = null, rotasAtuais = [], rotaAtual = null;
 // ---------- 1. importar (US01, US02)
 async function carregarListagens(selecionar) {
   const ls = await api("/api/listagens");
-  $("#listagem").innerHTML = ls.map((l) => `<option value="${l.id}">#${l.id} · ${l.fonte.toUpperCase()} · ${l.data} · ${l.n_servicos} serviços</option>`).join("");
+  $("#listagem").innerHTML = ls.map((l) => `<option value="${l.id}">#${l.id} · ${NOME_FONTE[l.fonte] || l.fonte} · ${l.data} · ${l.n_servicos} serviços</option>`).join("");
   if (!ls.length) return;
   $("#listagem").value = selecionar || ls[0].id;
   await escolherListagem();
@@ -22,12 +23,12 @@ async function importar(exemplo, substituir = false) {
   try {
     let r;
     if (exemplo) {
-      r = await api(`/api/listagens/exemplo?fonte=${$("#fonte").value}`, { method: "POST" });
+      r = await api(`/api/listagens/exemplo?fonte=${exemplo}`, { method: "POST" });
     } else {
       const f = $("#ficheiro").files[0];
       if (!f) return mensagem($("#msgImportar"), "Escolha primeiro o ficheiro da listagem (CSV ou PDF).", "aviso");
       const fd = new FormData();
-      fd.append("ficheiro", f); fd.append("fonte", $("#fonte").value);
+      fd.append("ficheiro", f);
       if (substituir) fd.append("substituir", "true");
       r = await api("/api/listagens", { method: "POST", body: fd });
     }
@@ -46,7 +47,8 @@ $("#btnReimportar").onclick = () => {
   }
 };
 $("#btnImportar").onclick = () => importar(false);
-$("#btnExemplo").onclick = () => importar(true);
+$("#btnExemplo").onclick = () => importar("rotacerta");
+$("#btnExemploPdf").onclick = () => importar("pdf");
 $("#listagem").onchange = escolherListagem;
 
 // ---------- 2. horários (US04)
@@ -89,7 +91,18 @@ async function carregarPontos() {
     const tr = document.createElement("tr");
     tr.className = "clicavel";
     const nv = p.n_viagens > 1 ? ` <span class="dica">· ${p.n_viagens} viagens</span>` : "";
-    tr.innerHTML = `<td>${p.nome}${nv}</td><td><span class="pilula ${p.confianca}">${p.confianca === "nenhuma" ? "sem localização" : "confiança baixa"}</span></td>`;
+    const sug = p.sugestao_id ? `<div class="sugestao">É a mesma que <b>${esc(p.sugestao_nome)}</b>?
+      <button class="mini teal" data-mesma="${p.id}">Sim, é a mesma</button></div>` : "";
+    tr.innerHTML = `<td>${esc(p.nome)}${nv}${sug}</td><td><span class="pilula ${p.sugestao_id ? "baixa" : p.confianca}">${p.sugestao_id ? "parecida" : p.confianca === "nenhuma" ? "sem localização" : "confiança baixa"}</span></td>`;
+    const bm = tr.querySelector("[data-mesma]");
+    if (bm) bm.onclick = async (ev) => {
+      ev.stopPropagation();
+      try {
+        await api(`/api/pontos/${p.id}/mesma`, { method: "POST" });
+        mensagem($("#msgPontos"), `Juntada a ${p.sugestao_nome}. Esta escrita passa a ser reconhecida sozinha.`);
+        await carregarPontos();
+      } catch (e) { mensagem($("#msgPontos"), e.message, "erro"); }
+    };
     const td = document.createElement("td");
     td.style.whiteSpace = "nowrap";
     const bp = document.createElement("button");
@@ -108,19 +121,34 @@ async function carregarPontos() {
       mapa.setView([lat, lon], 17);
     };
     tr.onclick = (ev) => {
-      if (ev.target === b || ev.target === bp) return;
+      if (ev.target === b || ev.target === bp || ev.target === bm) return;
       document.querySelectorAll("#tabPontos tr").forEach((x) => x.classList.remove("sel"));
       document.querySelectorAll("#tabPontos button.prim").forEach((x) => (x.disabled = true));
       tr.classList.add("sel");
       if (!mapa) return mensagem($("#msgPontos"), "O mapa não carregou: verifique a ligação à internet.", "aviso");
       colocarPino(p.lat ?? 41.0961, p.lon ?? -8.6376, true);
+      if (p.sugestao_id && p.sugestao_lat != null) {
+        L.marker([p.sugestao_lat, p.sugestao_lon], { icon: L.divIcon({ className: "", html: '<div class="pino" style="background:#0f9d8f">✓</div>', iconSize: [26, 26] }) })
+          .bindTooltip(`Já confirmada: ${p.sugestao_nome}`, { permanent: true, direction: "bottom", offset: [0, 14] }).addTo(camada);
+        mapa.fitBounds([[p.lat ?? p.sugestao_lat, p.lon ?? p.sugestao_lon], [p.sugestao_lat, p.sugestao_lon]], { padding: [60, 60], maxZoom: 17 });
+        return mensagem($("#msgPontos"), "Parecida com uma casa já confirmada (pino verde). Se for a mesma, carregue em «Sim, é a mesma»; se não, ponha o pino amarelo na porta certa.", "aviso");
+      }
       mensagem($("#msgPontos"), "Posição aproximada (centro da freguesia). Arraste o pino para a porta certa, ou carregue em Procurar.", "aviso");
     };
     bp.onclick = async () => {
       tr.onclick({ target: tr });
       try {
-        const q = encodeURIComponent(p.nome.replace(/n[ºo°]\s*/gi, "") + ", Vila Nova de Gaia");
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pt&q=${q}`).then((r) => r.json());
+        // pesquisa com a morada estruturada (rua + porta + código postal), sem andar nem nome do utente
+        const pr = p.procura || { rua: p.nome };
+        const base = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pt";
+        let res = [];
+        if (pr.codigo_postal) {
+          res = await fetch(`${base}&street=${encodeURIComponent(pr.rua)}&postalcode=${encodeURIComponent(pr.codigo_postal)}`).then((r) => r.json());
+        }
+        if (!res.length) {
+          const q = encodeURIComponent([pr.rua, pr.freguesia, "Vila Nova de Gaia"].filter(Boolean).join(", "));
+          res = await fetch(`${base}&q=${q}`).then((r) => r.json());
+        }
         if (!res.length) return mensagem($("#msgPontos"), "Não encontrei esta morada no mapa. Arraste o pino à mão.", "aviso");
         colocarPino(+res[0].lat, +res[0].lon, false);
         mensagem($("#msgPontos"), `Encontrado: ${res[0].display_name}. Verifique no mapa e confirme (pode ajustar o pino).`);

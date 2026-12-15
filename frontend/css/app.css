@@ -78,3 +78,7 @@ tr.clicavel { cursor: pointer; } tr.clicavel:hover, tr.sel { background: var(--t
 .legenda-trocos button.ativo small { color: #c9d4e2; }
 
 @media (max-width: 860px) { main.grelha { grid-template-columns: 1fr; height: auto; } #mapa { height: 55vh; } }
+
+/* ---- Moradas: sugestão "é a mesma?" (US20) ---- */
+.sugestao { margin-top: 4px; font-size: 13px; color: #7a5a00; }
+.sugestao button { margin-left: 6px; }

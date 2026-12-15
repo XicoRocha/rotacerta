@@ -1,12 +1,14 @@
 """Camada de interface — API REST (JSON). Documentação automática em /docs (OpenAPI)."""
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .. import servicos as s
 from ..config import PASTA_EXEMPLOS
-from ..dominio.leitores import ErroImportacao
+from ..conversores import FONTES, ErroImportacao
+from ..conversores.rotacerta import COLUNAS
 
 router = APIRouter(prefix="/api")
 
@@ -61,20 +63,46 @@ def saude():
     return {"estado": "ok"}
 
 
-# ---- listagens (US01, US02, US03)
+# ---- listagens (US01, US02, US03, US21)
 @router.post("/listagens", status_code=201)
-async def importar(ficheiro: UploadFile = File(...), fonte: str = Form(...), data: Optional[str] = Form(None),
+async def importar(ficheiro: UploadFile = File(...), fonte: Optional[str] = Form(None), data: Optional[str] = Form(None),
                    substituir: bool = Form(False), con=Depends(get_con)):
+    """Importa um ficheiro: o formato (PDF da Decimal ou formato RotaCerta CSV/JSON) é reconhecido sozinho."""
     conteudo = await ficheiro.read()
     return _executar(s.importar_listagem, con, conteudo, fonte, ficheiro.filename, data, substituir)
 
 
+@router.post("/listagens/json", status_code=201)
+def importar_json(corpo: dict = Body(..., examples=[{"data": "2026-12-04", "servicos": [
+        {"processo": "2430", "utente": "Nome", "rua": "Rua do Exemplo", "porta": "12", "codigo_postal": "4410-123",
+         "freguesia": "Canelas", "origem": "casa", "destino": "Hospital Santos Silva", "hora_recolha": "08:15",
+         "hora_consulta": "09:00", "regresso": "Sim", "hora_regresso": "11:30", "mobilidade": "sentado",
+         "acompanhante": "Não"}]}]),
+                  substituir: bool = False, con=Depends(get_con)):
+    """Entrada para outros sistemas (US21): a listagem no formato RotaCerta em JSON."""
+    import json
+    conteudo = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
+    return _executar(s.importar_listagem, con, conteudo, "rotacerta", "api.json", None, substituir)
+
+
+@router.get("/formato")
+def formato():
+    """O formato RotaCerta: colunas aceites e fontes reconhecidas."""
+    return {"colunas": COLUNAS, "obrigatorias": ["utente", "origem", "destino"], "fontes": FONTES,
+            "modelo": "/api/formato/modelo.csv"}
+
+
+@router.get("/formato/modelo.csv")
+def modelo_formato():
+    return FileResponse(PASTA_EXEMPLOS / "modelo_rotacerta.csv", media_type="text/csv",
+                        filename="modelo_rotacerta.csv")
+
+
 @router.post("/listagens/exemplo", status_code=201)
-def importar_exemplo(fonte: str = "sgtd", con=Depends(get_con)):
-    nome = {"sgtd": "sgtd_2026-12-04.csv", "decimal": "decimal_2026-12-04.csv",
-            "pdf": "listagem_transportados_2026-12-04.pdf"}.get(fonte)
+def importar_exemplo(fonte: str = "rotacerta", con=Depends(get_con)):
+    nome = {"rotacerta": "rotacerta_2026-12-04.csv", "pdf": "listagem_transportados_2026-12-04.pdf"}.get(fonte)
     if not nome:
-        raise HTTPException(400, {"mensagem": "fonte inválida"})
+        raise HTTPException(400, {"mensagem": "exemplo inválido (use rotacerta ou pdf)"})
     return _executar(s.importar_listagem, con, (PASTA_EXEMPLOS / nome).read_bytes(), fonte, nome)
 
 
@@ -93,7 +121,13 @@ def servicos(listagem_id: int, con=Depends(get_con)):
     return s.servicos_da_listagem(con, listagem_id)
 
 
-# ---- moradas (US06)
+# ---- moradas (US06, US20)
+@router.post("/pontos/{ponto_id}/mesma")
+def mesma_casa(ponto_id: int, con=Depends(get_con)):
+    """'É a mesma casa que a sugerida': junta as duas e as viagens passam a usar a já confirmada."""
+    return _executar(s.usar_sugestao, con, ponto_id)
+
+
 @router.get("/listagens/{listagem_id}/pontos")
 def pontos(listagem_id: int, confirmado: bool = False, con=Depends(get_con)):
     return s.pontos_por_confirmar(con, listagem_id) if not confirmado else []

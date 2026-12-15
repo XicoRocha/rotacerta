@@ -25,7 +25,7 @@ def cliente():
 def dia_distribuido():
     """Fluxo completo do dia de exemplo, partilhado pelos testes que só leem o resultado."""
     c = TestClient(criar_app(":memory:"))
-    c.post("/api/listagens/exemplo?fonte=sgtd")
+    c.post("/api/listagens/exemplo?fonte=rotacerta")
     c.post("/api/turnos/exemplo")
     for p in c.get("/api/listagens/1/pontos").json():
         c.patch(f"/api/pontos/{p['id']}", json={"lat": 41.10, "lon": -8.60})

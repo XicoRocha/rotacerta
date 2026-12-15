@@ -24,7 +24,7 @@ def test_US06_morada_sem_freguesia_fica_sem_localizacao():
 
 
 def test_US06_confirmar_morada_no_mapa(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     pendentes = cliente.get("/api/listagens/1/pontos").json()
     assert len(pendentes) == 3
     r = cliente.patch(f"/api/pontos/{pendentes[0]['id']}", json={"lat": 41.09, "lon": -8.63})
@@ -33,18 +33,22 @@ def test_US06_confirmar_morada_no_mapa(cliente):
 
 
 def test_US06_morada_confirmada_nao_volta_a_ser_pedida(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     pendente = cliente.get("/api/listagens/1/pontos").json()[0]
     cliente.patch(f"/api/pontos/{pendente['id']}", json={"lat": 41.09, "lon": -8.63})
     # no dia seguinte chega outro ficheiro com a mesma morada: já não é pedida
-    conteudo = ("Viatura;Motorista;Utente;Posição;Origem;Destino;D.H. Ida;Retorno;D.H. Retorno;Embarque/Morada\n"
-                f";;Outro Utente;Sentado;Valadares;IPO Porto;05/12/2026 10:00;Não;;{pendente['nome']}\n").encode()
-    r = cliente.post("/api/listagens", files={"ficheiro": ("dia2.csv", conteudo)}, data={"fonte": "sgtd"})
+    from backend.app.conversores.rotacerta import COLUNAS
+    from backend.app.dominio.morada import analisar_morada
+    m = analisar_morada(pendente["nome"])
+    valores = dict(data="05/12/2026", utente="Outro Utente", rua=m.rua, porta=m.porta, codigo_postal=m.codigo_postal,
+                   freguesia=m.freguesia, origem="casa", destino="IPO Porto", hora_consulta="10:00", regresso="Não")
+    conteudo = (";".join(COLUNAS) + "\n" + ";".join(valores.get(c, "") for c in COLUNAS) + "\n").encode()
+    r = cliente.post("/api/listagens", files={"ficheiro": ("dia2.csv", conteudo)})
     assert r.status_code == 201 and r.json()["moradas_por_confirmar"] == 0
 
 
 def test_US06_coordenadas_fora_de_portugal_sao_recusadas(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     p = cliente.get("/api/listagens/1/pontos").json()[0]
     r = cliente.patch(f"/api/pontos/{p['id']}", json={"lat": 48.85, "lon": 2.35})
     assert r.status_code == 400
@@ -67,7 +71,7 @@ def test_US06_clinica_acrescentada_a_tabela_deixa_de_estar_por_confirmar():
 
 
 def test_US06_confirmar_sem_mover_o_pino_e_recusado(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     p = [x for x in cliente.get("/api/listagens/1/pontos").json() if x["confianca"] == "baixa"][0]
     r = cliente.patch(f"/api/pontos/{p['id']}", json={"lat": p["lat"], "lon": p["lon"]})
     assert r.status_code == 400 and "posição aproximada" in r.json()["detail"]["mensagem"]

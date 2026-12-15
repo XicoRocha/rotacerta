@@ -11,3 +11,13 @@ def pseudonimo(nome: str, morada: str) -> str:
     """
     base = f"{SAL_PSEUDONIMO}|{nome.strip().lower()}|{morada.strip().lower()}"
     return "U-" + hashlib.sha256(base.encode("utf-8")).hexdigest()[:8]
+
+
+def chave_utente(nome: str) -> str:
+    """Código só do nome (sem morada), para lembrar a casa do mesmo utente de um dia para o outro (US20).
+
+    Também não é reversível sem o sal e nunca é mostrado. Dois homónimos têm a mesma chave, por isso a
+    memória por utente só é usada quando o número de porta também coincide.
+    """
+    base = f"{SAL_PSEUDONIMO}|utente|{' '.join(nome.strip().lower().split())}"
+    return hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]

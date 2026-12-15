@@ -24,7 +24,7 @@ def test_US04_importar_turnos_do_dia(cliente):
 
 
 def test_US04_sem_turnos_nao_distribui(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     r = cliente.post("/api/listagens/1/distribuir", json={})
     assert r.status_code == 409
     assert "registe os horários" in r.json()["detail"]["mensagem"]

@@ -4,13 +4,13 @@
 
 Projeto da UC **Laboratório de Programação [22356]** — Licenciatura em Engenharia Informática, ISLA Gaia, 2026/2027.
 
-A central de uma corporação de bombeiros importa a listagem do dia (SGTD ou sistema da Decimal, em CSV ou na **"Listagem de Transportados" em PDF**), regista os horários dos motoristas, confirma no mapa as moradas duvidosas e a aplicação **distribui os serviços pelos motoristas de forma equilibrada**, ordena cada rota respeitando as horas de consulta e envia a cada motorista a sua rota — em modo **navegação** ou **só lista**.
+A central de uma corporação de bombeiros importa a listagem do dia (a **"Listagem de Transportados" em PDF** da Decimal, ou qualquer outra fonte convertida para o **formato RotaCerta**), regista os horários dos motoristas, confirma no mapa as moradas duvidosas e a aplicação **distribui os serviços pelos motoristas de forma equilibrada**, ordena cada rota respeitando as horas de consulta e envia a cada motorista a sua rota — em modo **navegação** ou **só lista**.
 
 ## Equipa
 
 | Nome | Papel |
 |---|---|
-| Francisco Rocha (a22401621) | Developer · Scrum Master (Sprint 0) |
+| Francisco Rocha (a22401621) | Developer · Scrum Master (Sprint 0 e Sprint 3) |
 | João Mouta (a22409272) | Developer · Scrum Master (Sprint 2) |
 | Ernelson Barros (a22511572) | Developer · Scrum Master (Sprint 1) |
 
@@ -39,17 +39,45 @@ python -m uvicorn backend.app.main:app --reload
 | http://localhost:8000/docs | Documentação da API (OpenAPI/Swagger) |
 
 ### Demonstração em 1 minuto
-1. Central → escolher a fonte (SGTD, Decimal ou **Listagem de Transportados (PDF)**) → **Usar o ficheiro de exemplo** → **Turnos de exemplo**.
+1. Central → **Exemplo: PDF da Decimal** (ou **Exemplo: formato RotaCerta**) → **Turnos de exemplo**.
 2. Confirmar as 3 moradas (clicar, arrastar o pino, **Confirmar**).
 3. **Distribuir pelos motoristas** → abrir uma rota → **Aprovar** → **Enviar ao motorista**.
 4. Abrir a ligação do motorista; experimentar **Navegar** e **Só lista**. Ver o **Resumo diário** da direção.
 
 A base de dados (`rotacerta.db`) é criada automaticamente. Para recomeçar a demo, apague esse ficheiro.
 
-### Importar a listagem real em PDF
-Escolha **Listagem de Transportados (PDF)** e selecione o PDF exportado do software da Decimal. O nome e o telefone dos utentes **não são guardados** (só um pseudónimo).
+### Importar a listagem do dia
+Selecione o ficheiro e carregue em **Importar**: o formato é reconhecido sozinho. O nome e o telefone dos utentes **não são guardados** (só um pseudónimo).
 Na primeira vez, as clínicas que a aplicação ainda não conhece aparecem em "moradas por confirmar" (ordenadas pelo número de viagens): confirme-as uma vez no mapa e ficam memorizadas.
 **Nunca coloque PDFs reais dentro da pasta do projeto** — o `.gitignore` bloqueia-os, mas o mais seguro é guardá-los fora.
+
+## Formato RotaCerta (US21)
+
+Todas as fontes são convertidas para um **formato único**; o resto da aplicação só conhece esse formato. Para acrescentar uma fonte nova basta um conversor em `backend/app/conversores/`.
+
+| Fonte | Como entra |
+|---|---|
+| "Listagem de Transportados" da Decimal (PDF) | Conversor `decimal_pdf.py` (validado com listagens reais) |
+| Qualquer outra (Excel, outra exportação…) | Guardar no **formato RotaCerta** (CSV com `;` ou JSON) e importar |
+| Outro sistema, automaticamente | `POST /api/listagens/json` com o formato RotaCerta em JSON |
+
+Colunas (modelo em `dados_exemplo/modelo_rotacerta.csv` ou em `http://localhost:8000/api/formato/modelo.csv`):
+
+| Coluna | Exemplo | Notas |
+|---|---|---|
+| `data` | 04/12/2026 | |
+| `processo` | 2430 | opcional; é o que a central vê em vez do nome |
+| `utente` | Nome | só para o pseudónimo e para lembrar a casa — **nunca é guardado** |
+| `rua`, `porta`, `andar`, `codigo_postal`, `freguesia` | Rua do Exemplo · 12 · 1.º Dto · 4410-123 · Canelas | a morada da casa **já separada** (US20) |
+| `origem`, `destino` | `casa` / Hospital Santos Silva | `casa` = a morada acima |
+| `hora_recolha` | 08:15 | hora marcada para ir buscar o utente |
+| `hora_consulta` | 09:00 | a entrega na ida é até esta hora |
+| `regresso`, `hora_regresso` | Sim · 11:30 | junta a viagem de regresso |
+| `mobilidade` | sentado / cadeira / maca | |
+| `acompanhante` | Sim / Não | ocupa um lugar |
+
+### Reconhecer a mesma casa (US20)
+A morada é separada em rua, porta, andar, código postal e freguesia. A mesma casa é reconhecida, por ordem: pelo **mesmo utente com a mesma porta**, pelo **código postal + porta**, ou pela **rua + porta + freguesia** (ignorando "Nº", andar, pontuação e abreviaturas como "R." e "Tv."). Se for só parecida, a central vê **"É a mesma que…?"** e confirma com um clique; essa escrita passa a ser reconhecida sozinha.
 
 ## Testes
 
@@ -68,19 +96,21 @@ rotacerta/
 │   ├── api/rotas_api.py        # INTERFACE: endpoints REST (FastAPI)
 │   ├── servicos.py             # LÓGICA: casos de uso (junta domínio e dados)
 │   ├── dominio/                # LÓGICA: regras puras, testáveis isoladamente
-│   │   ├── leitores.py         #   US01/US02 ficheiros CSV do SGTD e da Decimal -> formato interno
-│   │   ├── leitor_pdf.py       #   US01/US02 "Listagem de Transportados" em PDF -> formato interno
+│   │   ├── morada.py           #   US20 morada separada em rua, porta, andar, código postal, freguesia
 │   │   ├── pernas.py           #   US03 regras de ida e retorno
 │   │   ├── geocodificacao.py   #   US06 pontos fixos, cache de moradas, freguesias
 │   │   ├── distancias.py       #   matriz de distâncias/tempos (local ou OSRM) com cache
 │   │   ├── distribuicao.py     #   US05/US07 OR-Tools: várias viaturas, janelas, capacidade, equilíbrio
 │   │   ├── ligacoes.py         #   US08/US11 ligações de navegação (só coordenadas)
 │   │   └── pseudonimizacao.py  #   US12 o nome do utente nunca é guardado
-│   ├── dados/bd.py             # DADOS: esquema SQLite
+│   ├── conversores/            # US21 cada fonte -> formato RotaCerta (reconhecimento automático)
+│   │   ├── decimal_pdf.py      #   "Listagem de Transportados" da Decimal em PDF
+│   │   └── rotacerta.py        #   formato RotaCerta em CSV ou JSON
+│   ├── dados/bd.py             # DADOS: esquema SQLite (com migração das bases de dados antigas)
 │   ├── config.py               # parâmetros (quartel, velocidade média, limite de desequilíbrio…)
 │   └── main.py                 # arranque da aplicação
 ├── frontend/                   # INTERFACE web: central, motorista, direção (Leaflet incluído)
-├── dados_exemplo/              # ficheiros FICTÍCIOS do SGTD, Decimal, turnos e moradas confirmadas
+├── dados_exemplo/              # ficheiros FICTÍCIOS: PDF da Decimal, formato RotaCerta (e modelo), turnos, moradas
 ├── tests/                      # testes por User Story + integração
 ├── ferramentas/                # gerar dados de exemplo; gerar registo de testes
 ├── prototipo/                  # protótipo descartável do Sprint 1
@@ -100,5 +130,5 @@ rotacerta/
 |---|---|---|
 | 0 | Descoberta e proposta | ✔ |
 | 1 | Análise e planeamento | ✔ |
-| 2 | Codificação e testes | ← em curso (demo a 4 de dezembro) |
-| 3 | Implantação na central | — |
+| 2 | Codificação e testes | ✔ |
+| 3 | Formato único, moradas, horários, login e implantação na central | ← em curso |

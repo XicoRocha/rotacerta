@@ -13,9 +13,9 @@ from .dominio.distribuicao import distribuir, ordenar_rota
 from .dominio.distancias import km_estrada, minutos_viagem
 from .config import QUARTEL
 from .dominio.geocodificacao import PONTOS_FIXOS, localizar, normalizar, ponto_fixo
-from .dominio.leitor_pdf import e_pdf, ler_listagem_pdf
+from .conversores import ErroImportacao, converter, ler_hora
+from .dominio.morada import Morada, analisar_morada, semelhanca_rua
 from .dominio.pernas import TOLERANCIA_RECOLHA
-from .dominio.leitores import ErroImportacao, ler_hora, ler_listagem
 from .dominio.ligacoes import ligacoes_navegacao
 from .dominio.modelos import ErroLinha, Local, PernaParaOtimizar, TurnoParaOtimizar
 from .dominio.pernas import gerar_pernas
@@ -37,16 +37,129 @@ def hhmm(minutos):
 
 
 # ---------------------------------------------------------------- pontos (US06)
-def obter_ponto(con, texto):
+def _por_chave(con, chave):
+    """Ponto com esta escrita exata, ou a casa a que esta escrita foi juntada ("é a mesma")."""
+    return (con.execute("SELECT * FROM ponto WHERE chave = ?", (chave,)).fetchone()
+            or con.execute("""SELECT p.* FROM ponto_alias a JOIN ponto p ON p.id = a.ponto_id
+                              WHERE a.chave = ?""", (chave,)).fetchone())
+
+
+def obter_ponto(con, texto, morada: Morada = None, sugestao_id=None, instituicao=False):
+    """instituicao=True: o conversor já sabe que é uma clínica/hospital (nunca a casa de um utente)."""
     chave = normalizar(texto)
-    linha = con.execute("SELECT * FROM ponto WHERE chave = ?", (chave,)).fetchone()
+    linha = _por_chave(con, chave)
     if linha:
         return linha
     loc = localizar(texto, {})
+    if instituicao and loc.tipo == "casa":
+        # clínica ainda sem coordenadas na tabela: fica por confirmar, mas como instituição
+        loc.tipo, loc.nome = "fixo", texto
+        morada = None
+    m = morada if morada is not None else (analisar_morada(texto) if loc.tipo == "casa" else None)
     cur = con.execute(
-        "INSERT INTO ponto (tipo, nome, chave, lat, lon, confianca, confirmado) VALUES (?,?,?,?,?,?,?)",
-        (loc.tipo, loc.nome, chave, loc.lat, loc.lon, loc.confianca, 1 if loc.tipo == "fixo" else 0))
+        """INSERT INTO ponto (tipo, nome, chave, lat, lon, confianca, confirmado,
+                              rua_norm, porta, codigo_postal, freguesia_norm, sugestao_id)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (loc.tipo, loc.nome, chave, loc.lat, loc.lon, loc.confianca, 1 if loc.confianca == "alta" else 0,
+         m.rua_norm if m else None, m.porta if m else None, (m.codigo_postal or None) if m else None,
+         (m.freguesia_norm or None) if m else None, sugestao_id))
     return con.execute("SELECT * FROM ponto WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+
+# ---------------------------------------------------------------- reconhecer a mesma casa (US20)
+SEMELHANCA_SUGESTAO = 0.65   # só sugere: a centralista confirma com um clique
+
+
+def _mesma_porta(m: Morada):
+    return m is not None and bool(m.porta)
+
+
+def encontrar_casa(con, m: Morada, utente_chave=None):
+    """Procura uma casa já conhecida. Devolve (ponto, como) ou (None, sugestao_id).
+
+    Por ordem: 1) o mesmo utente com a mesma porta; 2) código postal + porta; 3) rua + porta +
+    freguesia. Se só houver uma parecida (mesma porta, rua quase igual), devolve-a como sugestão.
+    """
+    if not _mesma_porta(m):
+        return None, None
+    if utente_chave:
+        p = con.execute("""SELECT p.* FROM utente_morada u JOIN ponto p ON p.id = u.ponto_id
+                           WHERE u.utente_chave = ? AND p.porta = ?
+                             AND (p.codigo_postal = ? OR p.rua_norm = ? OR p.freguesia_norm = ?)
+                           ORDER BY p.confirmado DESC, u.vezes DESC LIMIT 1""",
+                        (utente_chave, m.porta, m.codigo_postal or "-", m.rua_norm, m.freguesia_norm or "-")).fetchone()
+        if p:
+            return p, "utente"
+    if m.codigo_postal:
+        p = con.execute("""SELECT * FROM ponto WHERE tipo='casa' AND codigo_postal = ? AND porta = ?
+                           ORDER BY confirmado DESC, id LIMIT 1""", (m.codigo_postal, m.porta)).fetchone()
+        if p and (not p["rua_norm"] or semelhanca_rua(p["rua_norm"], m.rua_norm) >= 0.5):
+            return p, "codigo_postal"
+    if m.rua_norm and m.freguesia_norm:
+        p = con.execute("""SELECT * FROM ponto WHERE tipo='casa' AND rua_norm = ? AND porta = ? AND freguesia_norm = ?
+                           ORDER BY confirmado DESC, id LIMIT 1""", (m.rua_norm, m.porta, m.freguesia_norm)).fetchone()
+        if p:
+            return p, "rua"
+    # parecida: mesma porta, mesma freguesia ou código postal, rua quase igual -> perguntar
+    candidatos = con.execute("""SELECT * FROM ponto WHERE tipo='casa' AND confirmado = 1 AND porta = ?
+                                AND (freguesia_norm = ? OR codigo_postal = ?)""",
+                             (m.porta, m.freguesia_norm or "-", m.codigo_postal or "-")).fetchall()
+    melhor = max(candidatos, key=lambda c: semelhanca_rua(c["rua_norm"], m.rua_norm), default=None)
+    if melhor is not None and semelhanca_rua(melhor["rua_norm"], m.rua_norm) >= SEMELHANCA_SUGESTAO:
+        return None, melhor["id"]
+    return None, None
+
+
+def obter_casa(con, texto, m: Morada, utente_chave=None):
+    """Ponto da casa do utente: reutiliza uma casa conhecida ou cria uma nova (com sugestão, se houver)."""
+    p = _por_chave(con, normalizar(texto))
+    if p is None:
+        p, sugestao = encontrar_casa(con, m, utente_chave)
+        if p is None:
+            p = obter_ponto(con, texto, m, sugestao if isinstance(sugestao, int) else None)
+    if utente_chave:
+        con.execute("""INSERT INTO utente_morada (utente_chave, ponto_id) VALUES (?, ?)
+                       ON CONFLICT (utente_chave, ponto_id) DO UPDATE SET vezes = vezes + 1""",
+                    (utente_chave, p["id"]))
+    return p
+
+
+def usar_sugestao(con, ponto_id):
+    """'É a mesma casa': junta este ponto ao sugerido (as viagens passam a usar o já confirmado)."""
+    p = con.execute("SELECT * FROM ponto WHERE id=?", (ponto_id,)).fetchone()
+    if p is None:
+        raise ErroNegocio("ponto não encontrado", 404)
+    if not p["sugestao_id"]:
+        raise ErroNegocio("este ponto não tem nenhuma sugestão")
+    outro = p["sugestao_id"]
+    con.execute("UPDATE perna SET recolha_ponto_id=? WHERE recolha_ponto_id=?", (outro, ponto_id))
+    con.execute("UPDATE perna SET entrega_ponto_id=? WHERE entrega_ponto_id=?", (outro, ponto_id))
+    for u in con.execute("SELECT utente_chave, vezes FROM utente_morada WHERE ponto_id=?", (ponto_id,)).fetchall():
+        con.execute("""INSERT INTO utente_morada (utente_chave, ponto_id, vezes) VALUES (?, ?, ?)
+                       ON CONFLICT (utente_chave, ponto_id) DO UPDATE SET vezes = vezes + excluded.vezes""",
+                    (u["utente_chave"], outro, u["vezes"]))
+    # esta escrita fica a apontar para a casa confirmada: nas próximas listagens é reconhecida logo
+    con.execute("DELETE FROM ponto WHERE id=?", (ponto_id,))
+    con.execute("INSERT OR REPLACE INTO ponto_alias (chave, ponto_id) VALUES (?, ?)", (p["chave"], outro))
+    con.commit()
+    return dict(con.execute("SELECT * FROM ponto WHERE id=?", (outro,)).fetchone())
+
+
+def preencher_moradas_estruturadas(con) -> int:
+    """Migração (US20): casas guardadas antes da morada estruturada recebem rua, porta, CP e freguesia."""
+    from .conversores.decimal_pdf import _INSTITUICAO
+    # clínicas guardadas como "casa" antes da US20 (ex.: Corgas, Fisineme): passam a instituição
+    for p in con.execute("SELECT id, nome FROM ponto WHERE tipo='casa' AND rua_norm IS NULL").fetchall():
+        if _INSTITUICAO.search(normalizar(p["nome"])) and not analisar_morada(p["nome"]).porta:
+            con.execute("UPDATE ponto SET tipo='fixo' WHERE id=?", (p["id"],))
+    n = 0
+    for p in con.execute("SELECT id, nome FROM ponto WHERE tipo='casa' AND rua_norm IS NULL").fetchall():
+        m = analisar_morada(p["nome"])
+        con.execute("UPDATE ponto SET rua_norm=?, porta=?, codigo_postal=?, freguesia_norm=? WHERE id=?",
+                    (m.rua_norm, m.porta or None, m.codigo_postal or None, m.freguesia_norm or None, p["id"]))
+        n += 1
+    con.commit()
+    return n
 
 
 def atualizar_pontos_fixos(con) -> int:
@@ -70,11 +183,14 @@ def carregar_moradas_confirmadas(con, conteudo: bytes) -> int:
     n = 0
     for l in leitor:
         chave = normalizar(l["Morada"])
-        con.execute("""INSERT INTO ponto (tipo, nome, chave, lat, lon, confianca, confirmado)
-                       VALUES ('casa', ?, ?, ?, ?, 'alta', 1)
+        m = analisar_morada(l["Morada"])
+        con.execute("""INSERT INTO ponto (tipo, nome, chave, lat, lon, confianca, confirmado,
+                                          rua_norm, porta, codigo_postal, freguesia_norm)
+                       VALUES ('casa', ?, ?, ?, ?, 'alta', 1, ?, ?, ?, ?)
                        ON CONFLICT(chave) DO UPDATE SET lat=excluded.lat, lon=excluded.lon,
                        confianca='alta', confirmado=1""",
-                    (l["Morada"], chave, float(l["Latitude"]), float(l["Longitude"])))
+                    (l["Morada"], chave, float(l["Latitude"]), float(l["Longitude"]),
+                     m.rua_norm, m.porta or None, m.codigo_postal or None, m.freguesia_norm or None))
         n += 1
     con.commit()
     return n
@@ -83,13 +199,25 @@ def carregar_moradas_confirmadas(con, conteudo: bytes) -> int:
 def pontos_por_confirmar(con, listagem_id):
     # primeiro os locais sem localização e os que afetam mais viagens (ex.: uma clínica)
     linhas = con.execute("""
-        SELECT p.*, COUNT(DISTINCT e.id) AS n_viagens FROM ponto p
+        SELECT p.*, COUNT(DISTINCT e.id) AS n_viagens,
+               g.nome AS sugestao_nome, g.lat AS sugestao_lat, g.lon AS sugestao_lon
+        FROM ponto p
         JOIN perna e ON p.id IN (e.recolha_ponto_id, e.entrega_ponto_id)
         JOIN servico s ON s.id = e.servico_id
+        LEFT JOIN ponto g ON g.id = p.sugestao_id
         WHERE s.listagem_id = ? AND p.confirmado = 0
         GROUP BY p.id
-        ORDER BY (p.confianca = 'nenhuma') DESC, n_viagens DESC, p.nome""", (listagem_id,)).fetchall()
-    return [dict(l) for l in linhas]
+        ORDER BY (p.confianca = 'nenhuma') DESC, (p.sugestao_id IS NOT NULL) DESC, n_viagens DESC, p.nome""",
+                         (listagem_id,)).fetchall()
+    resultado = []
+    for l in linhas:
+        d = dict(l)
+        if d["tipo"] == "casa":   # o que o botão Procurar envia ao mapa: rua e porta, sem andar nem nome
+            m = analisar_morada(d["nome"])
+            d["procura"] = {"rua": f"{m.rua} {m.porta}".strip(), "codigo_postal": m.codigo_postal,
+                            "freguesia": m.freguesia}
+        resultado.append(d)
+    return resultado
 
 
 def _posicao_aproximada(nome, lat, lon) -> bool:
@@ -122,7 +250,7 @@ def confirmar_ponto(con, ponto_id, lat, lon):
     linha = con.execute("SELECT nome FROM ponto WHERE id=?", (ponto_id,)).fetchone()
     if linha and _posicao_aproximada(linha["nome"], lat, lon):
         raise ErroNegocio("o pino ainda está na posição aproximada: arraste-o para a porta (ou use Procurar) antes de confirmar")
-    cur = con.execute("UPDATE ponto SET lat=?, lon=?, confianca='alta', confirmado=1 WHERE id=?",
+    cur = con.execute("UPDATE ponto SET lat=?, lon=?, confianca='alta', confirmado=1, sugestao_id=NULL WHERE id=?",
                       (lat, lon, ponto_id))
     if cur.rowcount == 0:
         raise ErroNegocio("ponto não encontrado", 404)
@@ -131,14 +259,6 @@ def confirmar_ponto(con, ponto_id, lat, lon):
 
 
 # ---------------------------------------------------------------- importação (US01, US02, US03, US12)
-def _data_do_ficheiro(conteudo: bytes):
-    m = re.search(rb"(\d{2})/(\d{2})/(\d{4})", conteudo)
-    if m:
-        d, mth, y = (int(x) for x in m.groups())
-        return date(y, mth, d).isoformat()
-    return date.today().isoformat()
-
-
 def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "", data: str = None,
                       substituir: bool = False):
     h = hashlib.sha256(conteudo).hexdigest()
@@ -154,17 +274,9 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
                        (existente["id"],)).fetchone():
             raise ErroNegocio("esta listagem já tem rotas aprovadas ou enviadas: não pode ser substituída", 409)
         con.execute("DELETE FROM listagem WHERE id=?", (existente["id"],))
-    avisos = []
-    if e_pdf(conteudo):
-        # "Listagem de Transportados" em PDF (software da Decimal)
-        servicos, data_pdf, avisos = ler_listagem_pdf(conteudo)
-        fonte = "sgtd" if fonte == "sgtd" else "decimal"   # o PDF sai do software da Decimal
-        data = data or data_pdf or date.today().isoformat()
-    else:
-        if fonte == "pdf":
-            raise ErroImportacao([ErroLinha(0, "ficheiro", "escolheu 'Listagem PDF' mas o ficheiro não é um PDF")])
-        servicos = ler_listagem(conteudo, fonte)   # lança ErroImportacao com linha e campo
-        data = data or _data_do_ficheiro(conteudo)
+    conv = converter(conteudo)          # US21: reconhece o formato e converte (lança ErroImportacao)
+    servicos, avisos, fonte = conv.servicos, conv.avisos, conv.fonte
+    data = data or conv.data or date.today().isoformat()
     try:
         cur = con.execute("INSERT INTO listagem (data, fonte, ficheiro, hash_ficheiro) VALUES (?,?,?,?)",
                           (data, fonte, nome_ficheiro, h))
@@ -176,7 +288,10 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
                               (listagem_id, s.linha, s.utente_ref, s.processo, s.origem, s.destino, s.morada_embarque,
                                s.hora_ida, s.hora_retorno, int(s.tem_retorno), s.mobilidade)).lastrowid
             for p in gerar_pernas(s):
-                rec, ent = obter_ponto(con, p.recolha), obter_ponto(con, p.entrega)
+                rec = obter_casa(con, p.recolha, s.morada, s.utente_chave) if (p.recolha_e_casa and s.morada) \
+                    else obter_ponto(con, p.recolha, instituicao=s.morada is not None and not p.recolha_e_casa)
+                ent = obter_casa(con, p.entrega, s.morada, s.utente_chave) if (p.entrega_e_casa and s.morada) \
+                    else obter_ponto(con, p.entrega, instituicao=s.morada is not None and not p.entrega_e_casa)
                 con.execute("""INSERT INTO perna (servico_id, tipo, recolha_ponto_id, entrega_ponto_id,
                                recolha_min, recolha_max, entrega_min, entrega_max, carga)
                                VALUES (?,?,?,?,?,?,?,?,?)""",

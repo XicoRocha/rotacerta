@@ -6,7 +6,7 @@ ESQUEMA = """
 CREATE TABLE IF NOT EXISTS listagem (
     id INTEGER PRIMARY KEY,
     data TEXT NOT NULL,
-    fonte TEXT NOT NULL CHECK (fonte IN ('sgtd', 'decimal')),
+    fonte TEXT NOT NULL,                 -- conversor usado: decimal_pdf | rotacerta (US21)
     ficheiro TEXT,
     hash_ficheiro TEXT NOT NULL UNIQUE,
     importada_em TEXT NOT NULL DEFAULT (datetime('now'))
@@ -18,7 +18,20 @@ CREATE TABLE IF NOT EXISTS ponto (
     chave TEXT NOT NULL UNIQUE,          -- texto normalizado (cache de geocodificação)
     lat REAL, lon REAL,
     confianca TEXT NOT NULL CHECK (confianca IN ('alta', 'baixa', 'nenhuma')),
-    confirmado INTEGER NOT NULL DEFAULT 0
+    confirmado INTEGER NOT NULL DEFAULT 0,
+    -- morada estruturada (US20): o que identifica a porta, para reconhecer a mesma casa
+    rua_norm TEXT, porta TEXT, codigo_postal TEXT, freguesia_norm TEXT,
+    sugestao_id INTEGER REFERENCES ponto(id) ON DELETE SET NULL   -- "é a mesma que…?"
+);
+CREATE TABLE IF NOT EXISTS ponto_alias (     -- US20: outra escrita da mesma casa ("é a mesma que…")
+    chave TEXT PRIMARY KEY,
+    ponto_id INTEGER NOT NULL REFERENCES ponto(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS utente_morada (   -- US20: a casa de cada utente (só o código do nome)
+    utente_chave TEXT NOT NULL,
+    ponto_id INTEGER NOT NULL REFERENCES ponto(id) ON DELETE CASCADE,
+    vezes INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (utente_chave, ponto_id)
 );
 CREATE TABLE IF NOT EXISTS servico (
     id INTEGER PRIMARY KEY,
@@ -97,9 +110,53 @@ def ligar(caminho) -> sqlite3.Connection:
     con = sqlite3.connect(caminho, check_same_thread=False)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    _migrar_listagem(con)
+    _migrar_colunas(con)
     con.executescript(ESQUEMA)
-    # migração: bases de dados criadas antes da coluna "processo"
-    if "processo" not in {c["name"] for c in con.execute("PRAGMA table_info(servico)")}:
-        con.execute("ALTER TABLE servico ADD COLUMN processo TEXT")
-        con.commit()
+    con.executescript(INDICES)
     return con
+
+
+INDICES = """
+CREATE INDEX IF NOT EXISTS ponto_cp_porta ON ponto (codigo_postal, porta);
+CREATE INDEX IF NOT EXISTS ponto_rua_porta ON ponto (rua_norm, porta);
+"""
+
+# colunas acrescentadas depois da primeira versão (bases de dados antigas recebem-nas sem perder dados)
+COLUNAS_NOVAS = {
+    "servico": [("processo", "TEXT")],
+    "ponto": [("rua_norm", "TEXT"), ("porta", "TEXT"), ("codigo_postal", "TEXT"), ("freguesia_norm", "TEXT"),
+              ("sugestao_id", "INTEGER REFERENCES ponto(id) ON DELETE SET NULL")],
+}
+
+
+def _migrar_colunas(con):
+    for tabela, colunas in COLUNAS_NOVAS.items():
+        existentes = {c["name"] for c in con.execute(f"PRAGMA table_info({tabela})")}
+        if not existentes:
+            continue   # tabela ainda não existe: é criada com o esquema completo
+        for nome, tipo in colunas:
+            if nome not in existentes:
+                con.execute(f"ALTER TABLE {tabela} ADD COLUMN {nome} {tipo}")
+    con.commit()
+
+
+def _migrar_listagem(con):
+    """US21: a coluna 'fonte' deixou de aceitar só 'sgtd'/'decimal'. O SQLite não altera um CHECK,
+    por isso a tabela é recriada com os mesmos dados (serviços, rotas e moradas não são tocados)."""
+    sql = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='listagem'").fetchone()
+    if not sql or "CHECK (fonte IN" not in sql["sql"]:
+        return
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.executescript("""
+        BEGIN;
+        CREATE TABLE listagem_nova (
+            id INTEGER PRIMARY KEY, data TEXT NOT NULL, fonte TEXT NOT NULL, ficheiro TEXT,
+            hash_ficheiro TEXT NOT NULL UNIQUE, importada_em TEXT NOT NULL DEFAULT (datetime('now')));
+        INSERT INTO listagem_nova SELECT id, data,
+            CASE WHEN ficheiro LIKE '%.pdf' THEN 'decimal_pdf' ELSE fonte END, ficheiro, hash_ficheiro, importada_em
+            FROM listagem;
+        DROP TABLE listagem;
+        ALTER TABLE listagem_nova RENAME TO listagem;
+        COMMIT;""")
+    con.execute("PRAGMA foreign_keys = ON")

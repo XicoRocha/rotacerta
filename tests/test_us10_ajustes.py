@@ -2,7 +2,7 @@
 
 
 def _fluxo(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     cliente.post("/api/turnos/exemplo")
     for p in cliente.get("/api/listagens/1/pontos").json():
         cliente.patch(f"/api/pontos/{p['id']}", json={"lat": 41.10, "lon": -8.60})

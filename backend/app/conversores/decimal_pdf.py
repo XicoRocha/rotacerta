@@ -1,4 +1,4 @@
-"""US01/US02 — leitura da "Listagem de Transportados" em PDF, tal como sai do software da Decimal.
+"""Conversor: "Listagem de Transportados" em PDF, tal como sai do software da Decimal -> formato RotaCerta (US21).
 
 O PDF tem uma tabela por página, com as colunas:
 Proc. | Serviço | Viatura | D.H. Ida | H. Consulta | Utente | Nº Telem. | Morada | Embarque |
@@ -10,7 +10,9 @@ Regras observadas numa listagem real (23-11-2026, pseudonimizada na análise):
 * ida: chegar até à H. Consulta; se Retorno = Sim e D.H. Retorno tiver hora, junta-se o regresso;
 * regresso numa linha própria (instituição -> casa): recolher a partir da hora do D.H. Ida;
 * D.H. Retorno às 00:00 = hora de regresso ainda por marcar -> não se cria o regresso e avisa-se;
-* acompanhante = mais um lugar ocupado na viatura.
+* acompanhante = mais um lugar ocupado na viatura;
+* a morada é separada em campos (US20): rua e porta vêm do Embarque, o código postal da Morada
+  (quando é a mesma rua).
 
 O nome e o telefone do utente nunca são guardados: o nome só serve para o pseudónimo (US12).
 """
@@ -19,10 +21,11 @@ import re
 from datetime import date
 from typing import Optional
 
-from .geocodificacao import FREGUESIAS, normalizar
-from .leitores import ErroImportacao, ler_hora
-from .modelos import ErroLinha, ServicoImportado
-from .pseudonimizacao import pseudonimo
+from ..dominio.geocodificacao import FREGUESIAS, normalizar
+from ..dominio.modelos import ErroLinha, ServicoImportado
+from ..dominio.morada import analisar_morada, semelhanca_rua
+from ..dominio.pseudonimizacao import chave_utente, pseudonimo
+from .base import ErroImportacao, ler_hora
 
 # nome interno -> como a coluna aparece no cabeçalho (normalizado, sem espaços)
 CABECALHOS = {
@@ -34,6 +37,16 @@ CABECALHOS = {
 OBRIGATORIAS = ("utente", "origem", "destino", "dh_ida", "retorno", "posicao")
 _DATA = re.compile(r"Data dos Transportes:\s*(\d{2})-(\d{2})-(\d{4})")
 _INSTITUICAO = re.compile(r"(^|\W)(clinica|clin|hosp|hospital|centro|lar|unidade|ass|chvng|ipo|c\.n|c\.p\.i)(\W|$)")
+
+
+def _morada_estruturada(embarque: str, morada: str, freguesia: str):
+    """A casa é o Embarque (onde se vai buscar o utente); se a Morada for a mesma rua, traz o código postal."""
+    m = analisar_morada(embarque or morada, freguesia or None)
+    if embarque and morada and not m.codigo_postal:
+        residencia = analisar_morada(morada, freguesia or None)
+        if residencia.codigo_postal and semelhanca_rua(m.rua_norm, residencia.rua_norm) >= 0.8:
+            m.codigo_postal = residencia.codigo_postal
+    return m
 
 
 def e_pdf(conteudo: bytes) -> bool:
@@ -145,6 +158,7 @@ def ler_listagem_pdf(conteudo: bytes):
         casa = embarque or morada
         if freguesia and normalizar(freguesia) not in normalizar(casa):
             casa = f"{casa}, {freguesia}"
+        estruturada = _morada_estruturada(embarque, morada, freguesia) if (origem_casa or destino_casa) else None
 
         tem_retorno = _sim(campo("retorno"))
         if tem_retorno is None:
@@ -173,6 +187,7 @@ def ler_listagem_pdf(conteudo: bytes):
                 acompanhante=bool(_sim(campo("acomp"))), origem_e_casa=origem_casa, destino_e_casa=destino_casa,
                 processo=campo("proc").replace(" ", "") or None,
                 hora_recolha=hora_saida if (origem_casa and hora_saida is not None) else None,
+                morada=estruturada, utente_chave=chave_utente(utente),
             ))
     if erros:
         raise ErroImportacao(erros)
