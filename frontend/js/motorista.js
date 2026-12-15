@@ -19,6 +19,11 @@ function mostrar(r, offline) {
   $("#cartaoRota").hidden = false;
   const viagens = new Set(r.paragens.map((p) => p.perna_id)).size;
   $("#titulo").textContent = [r.motorista, r.viatura, `${r.inicio}–${r.fim}`, `${viagens} viagens`].filter(Boolean).join(" · ");
+  // horário partido: um botão por período (cada período tem a sua rota)
+  const periodos = r.periodos || [];
+  $("#periodos").hidden = periodos.length < 2;
+  $("#periodos").innerHTML = periodos.length < 2 ? "" : "<span class=\"dica\">Períodos de hoje:</span>" + periodos.map((p) =>
+    `<button class="mini ${p.turno_id === r.turno_id ? "prim" : ""}" data-periodo="${p.turno_id}">${p.inicio}–${p.fim}</button>`).join("");
   aplicarModo(r.modo_preferido);
   mensagem($("#msg"), offline ? "Sem ligação: a mostrar a última rota guardada neste telemóvel." : "", "aviso");
 }
@@ -80,11 +85,11 @@ async function guardarModo(modo) {
   try { await api(`/api/motoristas/${rota.motorista_id}`, json("PATCH", { modo_preferido: modo })); } catch (e) { /* fica guardado localmente */ }
 }
 
-async function abrir() {
+async function abrir(turnoId) {
   const id = $("#motorista").value, data = $("#data").value;
-  const chave = `rota-${id}-${data}`;
+  const chave = `rota-${id}-${data}` + (turnoId ? `-${turnoId}` : "");
   try {
-    const r = await api(`/api/motoristas/${id}/rota?data=${data}`);
+    const r = await api(`/api/motoristas/${id}/rota?data=${data}` + (turnoId ? `&turno_id=${turnoId}` : ""));
     guardarLocal(chave, r);
     mostrar(r, false);
   } catch (e) {
@@ -95,7 +100,8 @@ async function abrir() {
   }
 }
 
-$("#btnAbrir").onclick = abrir;
+$("#btnAbrir").onclick = () => abrir();
+$("#periodos").onclick = (ev) => { const b = ev.target.closest("[data-periodo]"); if (b) abrir(Number(b.dataset.periodo)); };
 $("#btnNavegar").onclick = () => guardarModo("navegacao");
 $("#btnLista").onclick = () => guardarModo("lista");
 carregarMotoristas().then(() => { if (params.get("motorista")) abrir(); });
