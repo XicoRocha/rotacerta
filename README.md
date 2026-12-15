@@ -39,7 +39,7 @@ python -m uvicorn backend.app.main:app --reload
 | http://localhost:8000/docs | Documentação da API (OpenAPI/Swagger) |
 
 ### Demonstração em 1 minuto
-1. Central → **Exemplo: PDF da Decimal** (ou **Exemplo: formato RotaCerta**) → **Turnos de exemplo**.
+1. Central → aba **Horários semanais** → **Horário de exemplo**. Volte à aba **Distribuição do dia** → **Exemplo: PDF da Decimal** (ou **Exemplo: formato RotaCerta**): os motoristas do dia aparecem sozinhos.
 2. Confirmar as 3 moradas (clicar, arrastar o pino, **Confirmar**).
 3. **Distribuir pelos motoristas** → abrir uma rota → **Aprovar** → **Enviar ao motorista**.
 4. Abrir a ligação do motorista; experimentar **Navegar** e **Só lista**. Ver o **Resumo diário** da direção.
@@ -75,6 +75,11 @@ Colunas (modelo em `dados_exemplo/modelo_rotacerta.csv` ou em `http://localhost:
 | `regresso`, `hora_regresso` | Sim · 11:30 | junta a viagem de regresso |
 | `mobilidade` | sentado / cadeira / maca | |
 | `acompanhante` | Sim / Não | ocupa um lugar |
+
+### Horário semanal dos motoristas (US19)
+Na aba **Horários semanais** da Central preenche-se, uma vez, o horário de cada motorista para cada dia da semana (`07:00-15:00`, `7-15`; vazio = folga), com a viatura habitual. Cada dia da listagem já aparece com os motoristas desse dia da semana.
+O que muda só num dia (folga, troca de viatura, horas diferentes) faz-se no passo 2 da **Distribuição do dia** (✎ mudar, ✕ folga, ↺ voltar ao semanal) e **não altera o horário semanal**. Quando o horário semanal muda, os dias de hoje em diante acompanham a mudança, exceto o que foi mudado só para um dia; os dias passados e as rotas já aprovadas ou enviadas nunca mudam.
+O horário pode ser importado ou exportado em CSV (`Motorista;Viatura;Capacidade;Seg;Ter;Qua;Qui;Sex;Sáb;Dom`) para trabalhar no Excel.
 
 ### Reconhecer a mesma casa (US20)
 A morada é separada em rua, porta, andar, código postal e freguesia. A mesma casa é reconhecida, por ordem: pelo **mesmo utente com a mesma porta**, pelo **código postal + porta**, ou pela **rua + porta + freguesia** (ignorando "Nº", andar, pontuação e abreviaturas como "R." e "Tv."). Se for só parecida, a central vê **"É a mesma que…?"** e confirma com um clique; essa escrita passa a ser reconhecida sozinha.
@@ -115,7 +120,7 @@ rotacerta/
 │   ├── config.py               # parâmetros (quartel, velocidade média, limite de desequilíbrio…)
 │   └── main.py                 # arranque da aplicação
 ├── frontend/                   # INTERFACE web: central, motorista, direção (Leaflet incluído)
-├── dados_exemplo/              # ficheiros FICTÍCIOS: PDF da Decimal, formato RotaCerta (e modelo), turnos, moradas
+├── dados_exemplo/              # ficheiros FICTÍCIOS: PDF da Decimal, formato RotaCerta (e modelo), turnos, horário semanal, moradas
 ├── tests/                      # testes por User Story + integração
 ├── ferramentas/                # gerar dados de exemplo; gerar registo de testes
 ├── prototipo/                  # protótipo descartável do Sprint 1
