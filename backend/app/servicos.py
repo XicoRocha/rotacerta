@@ -381,15 +381,18 @@ def _id_viatura(con, matricula, capacidade=None):
     return con.execute("INSERT INTO viatura (matricula, capacidade) VALUES (?, ?)", (matricula, cap)).lastrowid
 
 
-def _viatura_livre(con, data, inicio, fim, sem_ser=()):
-    """Uma viatura disponível que ninguém usa nesse dia à mesma hora (preferindo as que não são a
-    viatura habitual de outro motorista). Uma viatura pode servir dois motoristas em horas diferentes."""
+def _viatura_livre(con, data, inicio, fim, sem_ser=(), motorista_id=None):
+    """Uma viatura disponível que ninguém usa nesse dia à mesma hora. Prefere a que o mesmo motorista já
+    tem noutro período do dia, depois as que não são a viatura habitual de outro motorista e, entre essas,
+    as que levam mais utentes. Uma viatura pode servir dois motoristas em horas diferentes."""
     ocupadas = {r[0] for r in con.execute(
         "SELECT viatura_id FROM turno WHERE data=? AND viatura_id IS NOT NULL AND inicio < ? AND fim > ?",
         (data, fim, inicio))}
-    livres = [r for r in con.execute("SELECT id FROM viatura WHERE ativa=1 ORDER BY matricula") if r[0] not in ocupadas]
-    livres.sort(key=lambda r: r[0] in sem_ser)
-    return livres[0][0] if livres else None
+    do_motorista = {r[0] for r in con.execute(
+        "SELECT viatura_id FROM turno WHERE data=? AND motorista_id=? AND viatura_id IS NOT NULL", (data, motorista_id))}
+    livres = [r for r in con.execute("SELECT id, capacidade, matricula FROM viatura WHERE ativa=1") if r["id"] not in ocupadas]
+    livres.sort(key=lambda r: (r["id"] not in do_motorista, r["id"] in sem_ser, -r["capacidade"], r["matricula"]))
+    return livres[0]["id"] if livres else None
 
 
 def _texto_periodos(periodos):
@@ -416,12 +419,12 @@ def _aplicar_semanal(con, data, mid, previsto, linhas, habituais):
     for k, (i, f) in enumerate(periodos):
         t = linhas[k] if k < len(linhas) else None
         if t is None:
-            vid = previsto["viatura_id"] or _viatura_livre(con, data, i, f, habituais - {previsto["viatura_id"]})
+            vid = previsto["viatura_id"] or _viatura_livre(con, data, i, f, habituais, mid)
             con.execute("INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim, origem) VALUES (?,?,?,?,?,'semanal')",
                         (data, mid, vid, i, f))
             mudou = True
             continue
-        vid = previsto["viatura_id"] or t["viatura_id"] or _viatura_livre(con, data, i, f, habituais)
+        vid = previsto["viatura_id"] or t["viatura_id"] or _viatura_livre(con, data, i, f, habituais, mid)
         if (t["inicio"], t["fim"], t["viatura_id"]) != (i, f, vid) and not _rota_fechada(con, t["id"]):
             _remover_rotas_propostas(con, t["id"])
             con.execute("UPDATE turno SET inicio=?, fim=?, viatura_id=? WHERE id=?", (i, f, vid, t["id"]))
@@ -450,7 +453,10 @@ def preparar_dia(con, data):
     previstos = _semanal_do_dia(con, data)
     habituais = {p["viatura_id"] for p in previstos.values() if p["viatura_id"]}
     mudou = False
-    for mid in sorted(set(previstos) | set(existentes), key=lambda m: m not in previstos or previstos[m]["viatura_id"] is None):
+    def ordem(m):   # primeiro quem tem viatura habitual; depois por hora de entrada
+        p = previstos.get(m)
+        return (p is None or p["viatura_id"] is None, p["periodos"][0][0] if p else 0, m)
+    for mid in sorted(set(previstos) | set(existentes), key=ordem):
         linhas = existentes.get(mid, [])
         if mid in folgas or any(t["origem"] == "dia" for t in linhas):
             continue   # a central tratou deste motorista só para este dia
