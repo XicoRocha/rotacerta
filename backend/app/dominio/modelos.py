@@ -2,10 +2,12 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
+from .morada import Morada
+
 
 @dataclass
 class ServicoImportado:
-    """Uma linha da listagem, já no formato interno comum ao SGTD e à Decimal."""
+    """Um serviço no formato RotaCerta: o que todos os conversores produzem, venha de onde vier (US21)."""
     linha: int
     utente_ref: str            # pseudónimo: o nome nunca é guardado (US12)
     origem: str
@@ -22,6 +24,8 @@ class ServicoImportado:
     # None = decidir pelo texto (CSV); True/False = já decidido pelo leitor.
     origem_e_casa: Optional[bool] = None
     destino_e_casa: Optional[bool] = None
+    morada: Optional[Morada] = None        # morada da casa já separada em campos (US20)
+    utente_chave: Optional[str] = None     # código do nome, para lembrar a casa do utente (nunca mostrado)
 
 
 @dataclass
