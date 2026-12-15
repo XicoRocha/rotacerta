@@ -12,7 +12,11 @@
   <h1>RotaCerta <small>Central · distribuição do dia</small></h1>
   <nav><a href="/" class="ativo">Central</a><a href="/motorista.html">Motorista</a><a href="/direcao.html">Direção</a><a href="/docs">API</a></nav>
 </header>
-<main class="grelha">
+<div class="abas" role="tablist" aria-label="Central">
+  <button role="tab" id="abaDia" aria-selected="true" aria-controls="vistaDia">Distribuição do dia</button>
+  <button role="tab" id="abaHorarios" aria-selected="false" aria-controls="vistaHorarios">Horários semanais</button>
+</div>
+<main class="grelha" id="vistaDia" role="tabpanel" aria-labelledby="abaDia">
   <div class="coluna">
     <section class="cartao" id="passo1">
       <h2><span class="n">1</span>Importar listagem</h2>
@@ -29,14 +33,17 @@
     </section>
 
     <section class="cartao" id="passo2">
-      <h2><span class="n">2</span>Horários e viaturas do dia</h2>
+      <h2><span class="n">2</span>Horários do dia <small class="diasemana" id="diaSemana"></small></h2>
+      <p class="dica">Vêm do <a href="#horarios" id="ligHorarios">horário semanal</a>. O que mudar aqui vale só para este dia.</p>
       <table><thead><tr><th>Motorista</th><th>Viatura</th><th class="num">Lug.</th><th>Turno</th><th></th></tr></thead><tbody id="tabTurnos"></tbody></table>
+      <div id="folgas"></div>
       <div class="linha" style="margin-top:8px">
-        <input id="tMotorista" placeholder="Motorista" size="11"><input id="tViatura" placeholder="Viatura" size="7">
+        <input id="tMotorista" placeholder="Motorista" size="11" list="listaMotoristas"><input id="tViatura" placeholder="Viatura" size="7">
         <input id="tCap" type="number" min="1" value="4" style="width:56px" aria-label="Lugares">
         <input id="tInicio" type="time" value="08:00" aria-label="Início"><input id="tFim" type="time" value="16:00" aria-label="Fim">
-        <button id="btnTurno">Adicionar</button><button class="mini" id="btnTurnosExemplo">Turnos de exemplo</button>
+        <button id="btnTurno">Guardar só para este dia</button><button class="mini" id="btnTurnosExemplo">Turnos de exemplo</button>
       </div>
+      <datalist id="listaMotoristas"></datalist>
       <div id="msgTurnos"></div>
     </section>
 
@@ -69,8 +76,42 @@
   </div>
   <div id="mapa"></div>
 </main>
+
+<main class="pagina" id="vistaHorarios" role="tabpanel" aria-labelledby="abaHorarios" hidden>
+  <section class="cartao">
+    <h2>Horário semanal dos motoristas</h2>
+    <p class="dica">Preencha uma vez e serve para todos os dias: cada dia da listagem já aparece com estes motoristas.
+      Escreva as horas como <b>07:00-15:00</b> (também serve <b>7-15</b>) e deixe vazio nos dias de folga.
+      Para mudar só um dia (folga, troca de viatura, horas diferentes) use o passo 2 da «Distribuição do dia»: o horário semanal não muda.</p>
+    <div class="tabela-larga">
+      <table class="semanal">
+        <thead><tr><th>Motorista</th><th>Viatura habitual</th><th class="num">Lug.</th>
+          <th>Seg</th><th>Ter</th><th>Qua</th><th>Qui</th><th>Sex</th><th>Sáb</th><th>Dom</th><th class="num">Horas</th><th></th></tr></thead>
+        <tbody id="tabSemanal"></tbody>
+      </table>
+    </div>
+    <div class="linha" style="margin-top:10px">
+      <button id="btnMaisMotorista">+ Motorista</button>
+      <button class="prim" id="btnGuardarSemanal">Guardar horário semanal</button>
+      <button id="btnDesfazerSemanal">Desfazer alterações</button>
+      <button class="mini" id="btnSemanalExemplo">Horário de exemplo</button>
+      <span id="porGuardar" class="dica"></span>
+    </div>
+    <div id="msgSemanal"></div>
+    <details class="importar">
+      <summary>Importar ou exportar (Excel)</summary>
+      <p class="dica">Ficheiro CSV com <b>;</b> e as colunas Motorista;Viatura;Capacidade;Seg;Ter;Qua;Qui;Sex;Sáb;Dom. Importar substitui o horário semanal inteiro.</p>
+      <div class="linha">
+        <input type="file" id="ficheiroSemanal" accept=".csv" aria-label="Ficheiro do horário semanal">
+        <button id="btnImportarSemanal">Importar</button>
+        <a class="botao" href="/api/horario-semanal/ficheiro.csv">Descarregar o horário atual (CSV)</a>
+      </div>
+    </details>
+  </section>
+</main>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/comum.js"></script>
 <script src="js/central.js"></script>
+<script src="js/horarios.js"></script>
 </body>
 </html>
