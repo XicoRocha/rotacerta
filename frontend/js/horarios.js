@@ -229,6 +229,8 @@ $("#abaHorarios").onclick = () => { location.hash = "#horarios"; };
 $("#abaViaturas").onclick = () => { location.hash = "#viaturas"; };
 window.addEventListener("hashchange", () => mostrarAba(abaDoEndereco()));
 window.addEventListener("beforeunload", (ev) => { if (viaturasPorGuardar) { ev.preventDefault(); ev.returnValue = ""; } });
-mostrarAba(abaDoEndereco());
-Promise.all([api("/api/horario-semanal"), api("/api/viaturas")])
-  .then(([h, v]) => { if (!semanalGuardado.length) semanalGuardado = h; if (!viaturasGuardadas.length) viaturasGuardadas = v; atualizarListaMotoristas(); }).catch(() => {});
+sessao(["central", "administrador"]).then(() => {
+  mostrarAba(abaDoEndereco());
+  return Promise.all([api("/api/horario-semanal"), api("/api/viaturas")])
+    .then(([h, v]) => { if (!semanalGuardado.length) semanalGuardado = h; if (!viaturasGuardadas.length) viaturasGuardadas = v; atualizarListaMotoristas(); });
+}).catch(() => {});

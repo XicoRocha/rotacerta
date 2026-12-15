@@ -5,13 +5,21 @@ const params = new URLSearchParams(location.search);
 function guardarLocal(chave, valor) { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) { /* armazenamento indisponível */ } }
 function lerLocal(chave) { try { return JSON.parse(localStorage.getItem(chave)); } catch (e) { return null; } }
 
+function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
 async function carregarMotoristas() {
+  $("#data").value = params.get("data") || hojeISO();
+  if (eu.perfil === "motorista") {
+    // o motorista só vê a sua própria rota (US12/NF03): o nome fica fixo
+    $("#motorista").innerHTML = `<option value="${eu.motorista_id}">${esc(eu.nome)}</option>`;
+    $("#motorista").disabled = true; $("#motorista").hidden = true;
+    return;
+  }
   try {
     const ms = await api("/api/motoristas");
     $("#motorista").innerHTML = ms.filter((m) => m.nome).map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join("");
   } catch (e) { /* sem rede: usa-se a rota guardada */ }
   if (params.get("motorista")) $("#motorista").value = params.get("motorista");
-  if (params.get("data")) $("#data").value = params.get("data");
 }
 
 function mostrar(r, offline) {
@@ -104,4 +112,6 @@ $("#btnAbrir").onclick = () => abrir();
 $("#periodos").onclick = (ev) => { const b = ev.target.closest("[data-periodo]"); if (b) abrir(Number(b.dataset.periodo)); };
 $("#btnNavegar").onclick = () => guardarModo("navegacao");
 $("#btnLista").onclick = () => guardarModo("lista");
-carregarMotoristas().then(() => { if (params.get("motorista")) abrir(); });
+sessao(["motorista", "central", "administrador"]).then(carregarMotoristas)
+  .then(() => { if (eu.perfil === "motorista" || params.get("motorista")) abrir(); })
+  .catch((e) => mensagem($("#msg"), e.message, "erro"));
