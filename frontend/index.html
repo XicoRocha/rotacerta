@@ -15,6 +15,7 @@
 <div class="abas" role="tablist" aria-label="Central">
   <button role="tab" id="abaDia" aria-selected="true" aria-controls="vistaDia">Distribuição do dia</button>
   <button role="tab" id="abaHorarios" aria-selected="false" aria-controls="vistaHorarios">Horários semanais</button>
+  <button role="tab" id="abaViaturas" aria-selected="false" aria-controls="vistaViaturas">Viaturas</button>
 </div>
 <main class="grelha" id="vistaDia" role="tabpanel" aria-labelledby="abaDia">
   <div class="coluna">
@@ -38,12 +39,12 @@
       <table><thead><tr><th>Motorista</th><th>Viatura</th><th class="num">Lug.</th><th>Turno</th><th></th></tr></thead><tbody id="tabTurnos"></tbody></table>
       <div id="folgas"></div>
       <div class="linha" style="margin-top:8px">
-        <input id="tMotorista" placeholder="Motorista" size="11" list="listaMotoristas"><input id="tViatura" placeholder="Viatura" size="7">
+        <input id="tMotorista" placeholder="Motorista" size="11" list="listaMotoristas"><input id="tViatura" placeholder="Viatura" size="7" list="listaViaturas">
         <input id="tCap" type="number" min="1" value="4" style="width:56px" aria-label="Lugares">
         <input id="tInicio" type="time" value="08:00" aria-label="Início"><input id="tFim" type="time" value="16:00" aria-label="Fim">
-        <button id="btnTurno">Guardar só para este dia</button><button class="mini" id="btnTurnosExemplo">Turnos de exemplo</button>
+        <button id="btnTurno">Guardar só para este dia</button><button class="mini" id="btnCancelarEdicao" hidden>Cancelar</button><button class="mini" id="btnTurnosExemplo">Turnos de exemplo</button>
       </div>
-      <datalist id="listaMotoristas"></datalist>
+      <datalist id="listaMotoristas"></datalist><datalist id="listaViaturas"></datalist>
       <div id="msgTurnos"></div>
     </section>
 
@@ -77,15 +78,38 @@
   <div id="mapa"></div>
 </main>
 
+<main class="pagina" id="vistaViaturas" role="tabpanel" aria-labelledby="abaViaturas" hidden>
+  <section class="cartao viaturas">
+    <h2>Viaturas disponíveis</h2>
+    <p class="dica">A lista de viaturas da corporação para o transporte de doentes. Fica guardada; só precisa de mudar quando entra
+      ou sai uma viatura. <b>Lugares</b> = utentes sentados (uma maca ocupa 2). Tire o visto de <b>Disponível</b> quando a viatura
+      está na oficina: deixa de ser atribuída aos motoristas sem viatura habitual.</p>
+    <table class="semanal">
+      <thead><tr><th>Matrícula / identificação</th><th>Tipo</th><th class="num">Lugares</th><th>Disponível</th><th>Habitual de</th><th></th></tr></thead>
+      <tbody id="tabViaturas"></tbody>
+    </table>
+    <datalist id="tiposViatura"><option value="VDTD"><option value="ABTD"><option value="ABSC"><option value="Ligeiro"></datalist>
+    <div class="linha" style="margin-top:10px">
+      <button id="btnMaisViatura">+ Viatura</button>
+      <button class="prim" id="btnGuardarViaturas">Guardar viaturas</button>
+      <button id="btnDesfazerViaturas">Desfazer alterações</button>
+      <span id="viaturasPorGuardar" class="dica"></span>
+    </div>
+    <div id="msgViaturas"></div>
+  </section>
+</main>
+
 <main class="pagina" id="vistaHorarios" role="tabpanel" aria-labelledby="abaHorarios" hidden>
   <section class="cartao">
     <h2>Horário semanal dos motoristas</h2>
     <p class="dica">Preencha uma vez e serve para todos os dias: cada dia da listagem já aparece com estes motoristas.
       Escreva as horas como <b>07:00-15:00</b> (também serve <b>7-15</b>) e deixe vazio nos dias de folga.
+      Horário partido: <b>12:00-18:00 + 21:30-23:00</b>. A viatura habitual é opcional: quem não tem recebe, em cada dia, uma viatura livre da aba <a href="#viaturas">Viaturas</a>.
       Para mudar só um dia (folga, troca de viatura, horas diferentes) use o passo 2 da «Distribuição do dia»: o horário semanal não muda.</p>
+    <div id="rascunho"></div>
     <div class="tabela-larga">
       <table class="semanal">
-        <thead><tr><th>Motorista</th><th>Viatura habitual</th><th class="num">Lug.</th>
+        <thead><tr><th>Motorista</th><th>Viatura habitual <small>(opcional)</small></th>
           <th>Seg</th><th>Ter</th><th>Qua</th><th>Qui</th><th>Sex</th><th>Sáb</th><th>Dom</th><th class="num">Horas</th><th></th></tr></thead>
         <tbody id="tabSemanal"></tbody>
       </table>

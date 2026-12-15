@@ -89,11 +89,11 @@ tr.clicavel { cursor: pointer; } tr.clicavel:hover, tr.sel { background: var(--t
 .abas button { background: transparent; color: #c9d4e2; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 9px 14px; }
 .abas button[aria-selected="true"] { color: #fff; border-bottom-color: var(--teal); font-weight: 600; }
 .abas button:hover { color: #fff; }
-main.pagina { padding: 16px; max-width: 1280px; }
+main.pagina { padding: 16px; }
 .tabela-larga { overflow-x: auto; }
 table.semanal td { padding: 4px 3px; }
 table.semanal input { width: 100%; min-width: 0; padding: 5px 6px; }
-table.semanal td.dia input { width: 104px; text-align: center; font-variant-numeric: tabular-nums; }
+table.semanal td.dia input { width: 100px; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
 table.semanal td.dia input:placeholder-shown { background: #f3f5f8; }
 table.semanal input.invalido { border-color: var(--vermelho); background: #fbe9e7; }
 table.semanal td.cap input { width: 52px; }
@@ -106,3 +106,8 @@ details.importar summary { cursor: pointer; color: var(--azul); }
 .folgas button { margin-left: 4px; }
 #tabTurnos td:not(:first-child) { white-space: nowrap; }
 #tabTurnos td.acoes button { margin-left: 2px; }
+table.semanal td.dia input.partido { width: 132px; font-size: 12px; }
+table.semanal td:first-child input { min-width: 150px; }
+table.semanal select { width: 100%; min-width: 135px; padding: 5px 6px; }
+.cartao.viaturas { max-width: 900px; }
+.cartao.viaturas td:first-child input { min-width: 190px; }
