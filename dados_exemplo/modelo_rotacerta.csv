@@ -1,0 +1,4 @@
+﻿data;processo;utente;rua;porta;andar;codigo_postal;freguesia;origem;destino;hora_recolha;hora_consulta;regresso;hora_regresso;mobilidade;acompanhante
+04/12/2026;2430;Nome do Utente;Rua do Exemplo;12;1.º Dto;4410-123;Canelas;casa;Hospital Santos Silva;08:15;09:00;Sim;11:30;sentado;Não
+04/12/2026;2431;Outro Utente;Travessa da Fonte;5;;4405-001;Valadares;casa;Clinica Nephrocare;06:30;07:00;Não;;cadeira;Sim
+04/12/2026;2431;Outro Utente;Travessa da Fonte;5;;4405-001;Valadares;Clinica Nephrocare;casa;11:15;;Não;;cadeira;Sim

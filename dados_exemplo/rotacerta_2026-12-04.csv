@@ -1,0 +1,25 @@
+﻿data;processo;utente;rua;porta;andar;codigo_postal;freguesia;origem;destino;hora_recolha;hora_consulta;regresso;hora_regresso;mobilidade;acompanhante
+04/12/2026;1001;Utente Fictício 01;Rua do Calvário;54;;4400-101;Serzedo;casa;Hospital da Prelada;;09:30;Sim;11:30;sentado;Não
+04/12/2026;1002;Utente Fictício 02;Rua da Póvoa;97;;4400-102;Madalena;casa;Clínica de Hemodiálise Gaia Sul;;11:00;Sim;12:30;sentado;Não
+04/12/2026;1003;Utente Fictício 03;Rua do Calvário;23;;4400-103;Valadares;casa;Clínica de Hemodiálise Gaia Sul;;10:30;Sim;12:30;sentado;Não
+04/12/2026;1004;Utente Fictício 04;Rua das Flores;37;;4400-104;Gulpilhares;casa;Clínica de Hemodiálise Gaia Sul;;09:30;Sim;11:00;sentado;Não
+04/12/2026;1005;Utente Fictício 05;Rua do Outeiro;95;;4400-105;Vilar do Paraíso;casa;IPO Porto;;10:00;Sim;12:00;maca;Não
+04/12/2026;1006;Utente Fictício 06;Avenida da Igreja;229;;4400-106;Canelas;Clínica de Hemodiálise Gaia Sul;casa;15:30;;Não;;sentado;Não
+04/12/2026;1007;Utente Fictício 07;Rua do Moinho;109;;4400-107;Vilar do Paraíso;casa;Clínica de Hemodiálise Gaia Sul;;11:30;Sim;14:00;sentado;Não
+04/12/2026;1008;Utente Fictício 08;Avenida da Igreja;235;;4400-108;Oliveira do Douro;casa;Clínica de Hemodiálise Gaia Sul;;09:30;Sim;11:30;sentado;Não
+04/12/2026;1009;Utente Fictício 09;Rua das Flores;132;;4400-109;Perosinho;casa;Clínica de Hemodiálise Gaia Sul;;11:30;Sim;13:00;sentado;Não
+04/12/2026;1010;Utente Fictício 10;Rua dos Pinheiros;197;;4400-110;Perosinho;casa;Hospital Santos Silva;;11:30;Sim;13:00;sentado;Não
+04/12/2026;1011;Utente Fictício 11;Rua do Souto;228;;4400-111;Valadares;Hospital de São João;casa;15:00;;Não;;sentado;Não
+04/12/2026;1012;Utente Fictício 12;Travessa da Fonte;124;;4400-112;Oliveira do Douro;Hospital Santos Silva;casa;12:30;;Não;;sentado;Não
+04/12/2026;1013;Utente Fictício 13;Rua do Outeiro;117;;4400-113;Serzedo;casa;Hospital da Prelada;;11:00;Sim;13:30;sentado;Não
+04/12/2026;1014;Utente Fictício 14;Rua do Souto;103;;4400-114;Gulpilhares;casa;IPO Porto;;10:30;Não;;sentado;Não
+04/12/2026;1015;Utente Fictício 15;Travessa das Lages;129;;4400-115;Vilar de Andorinho;casa;Hospital da Prelada;;11:30;Sim;13:30;sentado;Não
+04/12/2026;1016;Utente Fictício 16;Rua dos Pinheiros;76;;4400-116;Mafamude;casa;IPO Porto;;08:30;Não;;sentado;Não
+04/12/2026;1017;Utente Fictício 17;Travessa da Fonte;168;;4400-117;Arcozelo;casa;Clínica de Hemodiálise Gaia Sul;;10:00;Sim;12:30;sentado;Não
+04/12/2026;1018;Utente Fictício 18;Rua do Calvário;236;;4400-118;Oliveira do Douro;casa;Hospital Santos Silva;;09:30;Não;;sentado;Não
+04/12/2026;1019;Utente Fictício 19;Rua das Flores;120;;4400-119;Valadares;casa;Clínica de Hemodiálise Gaia Sul;;11:30;Sim;13:30;sentado;Não
+04/12/2026;1020;Utente Fictício 20;Rua do Exemplo;20;;4400-999;;casa;Hospital de São João;;11:30;Não;;sentado;Não
+04/12/2026;1021;Utente Fictício 21;Rua do Calvário;118;;4400-121;Gulpilhares;casa;Hospital de São João;;10:00;Sim;10:00;sentado;Não
+04/12/2026;1022;Utente Fictício 22;Rua do Outeiro;201;;4400-122;Valadares;casa;Clínica de Hemodiálise Gaia Sul;;09:30;Não;;sentado;Não
+04/12/2026;1023;Utente Fictício 23;Travessa da Fonte;248;;4400-123;Oliveira do Douro;casa;Hospital da Prelada;;11:30;Sim;14:00;sentado;Não
+04/12/2026;1024;Utente Fictício 24;Rua do Moinho;167;;4400-124;Oliveira do Douro;casa;IPO Porto;;10:00;Sim;12:00;sentado;Não
