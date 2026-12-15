@@ -79,6 +79,11 @@ Colunas (modelo em `dados_exemplo/modelo_rotacerta.csv` ou em `http://localhost:
 ### Reconhecer a mesma casa (US20)
 A morada é separada em rua, porta, andar, código postal e freguesia. A mesma casa é reconhecida, por ordem: pelo **mesmo utente com a mesma porta**, pelo **código postal + porta**, ou pela **rua + porta + freguesia** (ignorando "Nº", andar, pontuação e abreviaturas como "R." e "Tv."). Se for só parecida, a central vê **"É a mesma que…?"** e confirma com um clique; essa escrita passa a ser reconhecida sozinha.
 
+### Windows bloqueia o OR-Tools ("zlib1.dll não foi concebido para ser executado no Windows", erro 0xc0e90002)
+É o **Smart App Control** do Windows 11 a bloquear uma biblioteca do OR-Tools que não tem assinatura digital. Há duas saídas:
+1. **Correr o RotaCerta dentro do WSL (Linux no Windows)**, sem mexer na segurança do Windows: `wsl --install`, depois, no Ubuntu, `python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m uvicorn backend.app.main:app --port 8000`; o browser do Windows abre `http://localhost:8000` normalmente.
+2. **Desligar o Smart App Control** (Segurança do Windows → Controlo de aplicações e browser → Smart App Control). Atenção: depois de desligado, o Windows só o deixa voltar a ligar reinstalando o sistema.
+
 ## Testes
 
 ```bash
