@@ -6,7 +6,7 @@ from backend.app.dominio.pseudonimizacao import pseudonimo
 
 
 def test_US12_nomes_dos_utentes_nunca_sao_guardados(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     con = cliente.app.state.con
     tabelas = [t[0] for t in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
     for t in tabelas:
@@ -33,7 +33,7 @@ def test_US13_dia_sem_distribuicao_devolve_404(cliente):
 
 
 def test_NF01_distribuicao_de_um_dia_em_menos_de_60_segundos(cliente):
-    cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     cliente.post("/api/turnos/exemplo")
     t = time.time()
     assert cliente.post("/api/listagens/1/distribuir", json={}).status_code == 200
@@ -66,7 +66,7 @@ def test_NF01_equilibrio_nao_depende_da_velocidade_do_pc(monkeypatch):
     from fastapi.testclient import TestClient
     from backend.app.main import criar_app
     c = TestClient(criar_app(":memory:"))
-    lid = c.post("/api/listagens/exemplo?fonte=sgtd").json()["id"]
+    lid = c.post("/api/listagens/exemplo?fonte=rotacerta").json()["id"]
     for p in c.get(f"/api/listagens/{lid}/pontos").json():
         c.patch(f"/api/pontos/{p['id']}", json={"lat": 41.10, "lon": -8.60})
     c.post("/api/turnos/exemplo")

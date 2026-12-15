@@ -3,7 +3,7 @@
 
 def test_INT01_dia_completo_da_importacao_ao_motorista(cliente):
     # 1. a centralista importa a listagem do SGTD e os turnos
-    imp = cliente.post("/api/listagens/exemplo?fonte=sgtd")
+    imp = cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     assert imp.status_code == 201 and imp.json()["moradas_por_confirmar"] == 3
     assert cliente.post("/api/turnos/exemplo").json()["turnos_importados"] == 5
 
