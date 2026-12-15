@@ -35,18 +35,33 @@ class PontoCoords(BaseModel):
 class NovoTurno(BaseModel):
     data: str = Field(..., examples=["2026-12-04"])
     motorista: str
-    viatura: str
-    capacidade: int = 4
+    viatura: Optional[str] = None
+    capacidade: Optional[int] = None
+    turno_id: Optional[int] = Field(None, description="período a mudar; sem ele, muda o que se sobrepõe ou acrescenta um")
     inicio: str = Field(..., examples=["08:00"])
     fim: str = Field(..., examples=["16:00"])
 
 
 class MotoristaSemanal(BaseModel):
     motorista: str
-    viatura: str
-    capacidade: int = 4
-    dias: List[str] = Field(..., min_length=7, max_length=7, description="Seg..Dom; vazio = folga",
+    viatura_id: Optional[int] = None
+    viatura: Optional[str] = Field(None, description="viatura habitual (opcional)")
+    capacidade: Optional[int] = None
+    dias: List[str] = Field(..., min_length=7, max_length=7,
+                            description="Seg..Dom; vazio = folga; horário partido: 12:00-18:00 + 21:30-23:00",
                             examples=[["07:00-15:00"] * 5 + ["", ""]])
+
+
+class Viatura(BaseModel):
+    id: Optional[int] = None
+    matricula: str
+    tipo: str = "VDTD"
+    capacidade: int = 4
+    ativa: bool = True
+
+
+class ListaViaturas(BaseModel):
+    viaturas: List[Viatura]
 
 
 class HorarioSemanal(BaseModel):
@@ -168,7 +183,7 @@ def turnos(data: str, con=Depends(get_con)):
 
 @router.post("/turnos", status_code=201)
 def novo_turno(t: NovoTurno, con=Depends(get_con)):
-    tid = _executar(s.criar_turno, con, t.data, t.motorista, t.viatura, t.capacidade, t.inicio, t.fim)
+    tid = _executar(s.criar_turno, con, t.data, t.motorista, t.viatura, t.capacidade, t.inicio, t.fim, t.turno_id)
     return {"id": tid}
 
 
@@ -195,10 +210,19 @@ def ver_horario_semanal(con=Depends(get_con)):
 
 @router.get("/horario-semanal/ficheiro.csv")
 def exportar_horario_semanal(con=Depends(get_con)):
-    linhas = ["Motorista;Viatura;Capacidade;" + ";".join(s.DIAS_SEMANA)]
-    linhas += [f"{m['motorista']};{m['viatura']};{m['capacidade']};" + ";".join(m["dias"]) for m in s.horario_semanal(con)]
-    return Response("\ufeff" + "\r\n".join(linhas) + "\r\n", media_type="text/csv; charset=utf-8",
+    return Response(s.exportar_horario_semanal(con), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="horario_semanal.csv"'})
+
+
+# ---- viaturas disponíveis (US19)
+@router.get("/viaturas")
+def viaturas(con=Depends(get_con)):
+    return s.listar_viaturas(con)
+
+
+@router.put("/viaturas")
+def guardar_viaturas(corpo: ListaViaturas, con=Depends(get_con)):
+    return _executar(s.guardar_viaturas, con, [v.model_dump() for v in corpo.viaturas])
 
 
 @router.put("/horario-semanal")
@@ -270,8 +294,8 @@ def motoristas(con=Depends(get_con)):
 
 
 @router.get("/motoristas/{motorista_id}/rota")
-def rota_motorista(motorista_id: int, data: str, con=Depends(get_con)):
-    return _executar(s.rota_do_motorista, con, motorista_id, data)
+def rota_motorista(motorista_id: int, data: str, turno_id: Optional[int] = None, con=Depends(get_con)):
+    return _executar(s.rota_do_motorista, con, motorista_id, data, turno_id)
 
 
 @router.patch("/motoristas/{motorista_id}")
