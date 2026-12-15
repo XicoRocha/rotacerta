@@ -96,6 +96,28 @@ CREATE TABLE IF NOT EXISTS turno_folga (
     motorista_id INTEGER NOT NULL REFERENCES motorista(id) ON DELETE CASCADE,
     PRIMARY KEY (data, motorista_id)
 );
+-- US12/NF03: contas por perfil. A palavra-passe / PIN só é guardada como hash (scrypt com sal).
+CREATE TABLE IF NOT EXISTS utilizador (
+    id INTEGER PRIMARY KEY,
+    utilizador TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    nome TEXT NOT NULL,
+    perfil TEXT NOT NULL CHECK (perfil IN ('administrador', 'central', 'motorista', 'direcao')),
+    segredo TEXT NOT NULL,
+    motorista_id INTEGER UNIQUE REFERENCES motorista(id),
+    ativo INTEGER NOT NULL DEFAULT 1,
+    tentativas INTEGER NOT NULL DEFAULT 0,
+    bloqueado_ate TEXT,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    ultima_entrada TEXT,
+    CHECK ((perfil = 'motorista') = (motorista_id IS NOT NULL))
+);
+-- sessões abertas: guarda-se o hash do código da sessão, nunca o próprio código
+CREATE TABLE IF NOT EXISTS sessao (
+    token_hash TEXT PRIMARY KEY,
+    utilizador_id INTEGER NOT NULL REFERENCES utilizador(id) ON DELETE CASCADE,
+    criada_em TEXT NOT NULL DEFAULT (datetime('now')),
+    expira_em TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS rota (
     id INTEGER PRIMARY KEY,
     listagem_id INTEGER NOT NULL REFERENCES listagem(id) ON DELETE CASCADE,
