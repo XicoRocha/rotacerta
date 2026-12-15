@@ -10,11 +10,10 @@ from ..config import PASTA_EXEMPLOS
 from ..conversores import FONTES, ErroImportacao
 from ..conversores.rotacerta import COLUNAS
 
-router = APIRouter(prefix="/api")
+from .rotas_auth import autorizar, get_con   # noqa: E402  (a mesma ligação, substituída em main.py)
 
-
-def get_con():  # substituído em main.py
-    raise NotImplementedError
+# US12/NF03: todas as rotas desta API exigem sessão aberta e um perfil com acesso (ver rotas_auth.autorizar)
+router = APIRouter(prefix="/api", dependencies=[Depends(autorizar)])
 
 
 def _executar(func, *args, **kwargs):
@@ -88,11 +87,6 @@ class TrocaPerna(BaseModel):
 
 class ModoMotorista(BaseModel):
     modo_preferido: str
-
-
-@router.get("/saude")
-def saude():
-    return {"estado": "ok"}
 
 
 # ---- listagens (US01, US02, US03, US21)
