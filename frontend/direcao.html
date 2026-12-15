@@ -51,7 +51,7 @@
     } catch (e) { $("#resumo").hidden = true; mensagem($("#msg"), e.message, "aviso"); }
   }
   $("#btnVer").onclick = ver;
-  ver();
+  sessao(["direcao", "central", "administrador"]).then(ver).catch((e) => mensagem($("#msg"), e.message, "erro"));
 </script>
 </body>
 </html>

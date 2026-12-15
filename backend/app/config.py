@@ -32,3 +32,11 @@ TEMPO_MAX_OTIMIZACAO_S = 20      # tempo MÁXIMO por distribuição (pára antes
 
 # Sal da pseudonimização (mudar em produção)
 SAL_PSEUDONIMO = os.environ.get("ROTACERTA_SAL", "rotacerta-demo")
+
+# Login (US12/NF03)
+SESSAO_HORAS = 12                 # central, direção e administrador
+SESSAO_MOTORISTA_DIAS = 30        # o motorista fica com a sessão aberta no telemóvel
+TENTATIVAS_ANTES_DE_BLOQUEAR = 5
+MINUTOS_BLOQUEIO = 5
+# Com HTTPS (servidor publicado), pôr ROTACERTA_COOKIE_SEGURO=1 para o cookie só viajar cifrado
+COOKIE_SEGURO = os.environ.get("ROTACERTA_COOKIE_SEGURO") == "1"

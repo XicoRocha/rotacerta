@@ -111,3 +111,23 @@ table.semanal td:first-child input { min-width: 150px; }
 table.semanal select { width: 100%; min-width: 135px; padding: 5px 6px; }
 .cartao.viaturas { max-width: 900px; }
 .cartao.viaturas td:first-child input { min-width: 190px; }
+
+/* ---- Login por perfil (US12/NF03) ---- */
+header.topo nav { align-items: center; }
+header.topo nav .quem { color: #fff; font-size: 13px; margin-left: 10px; display: flex; flex-direction: column; line-height: 1.15; text-align: right; }
+header.topo nav .quem small { color: #9fb3c8; font-size: 11px; }
+header.topo nav button.mini { background: #2a3c58; color: #fff; border-color: #2a3c58; }
+dialog.dialogo { border: 1px solid var(--linha); border-radius: 10px; padding: 18px; width: min(380px, 92vw); }
+dialog.dialogo::backdrop { background: rgba(27, 42, 65, .45); }
+dialog.dialogo h2 { margin: 0 0 10px; font-size: 17px; }
+.formulario label, dialog.dialogo label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--cinza); margin-bottom: 10px; }
+.formulario input, .formulario select, dialog.dialogo input { font-size: 16px; padding: 9px 10px; color: var(--navy); }
+main.entrada { min-height: calc(100vh - 58px); display: grid; place-items: center; padding: 16px; }
+main.entrada .cartao { width: min(420px, 100%); }
+.abas-entrada { display: flex; gap: 0; margin-bottom: 14px; border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; }
+.abas-entrada button { flex: 1; border: 0; border-radius: 0; padding: 10px; }
+.abas-entrada button[aria-selected="true"] { background: var(--navy); color: #fff; }
+.formulario button.prim { width: 100%; padding: 11px; font-size: 16px; }
+input.pin { letter-spacing: 8px; text-align: center; font-size: 24px !important; font-variant-numeric: tabular-nums; }
+table.contas td { vertical-align: middle; }
+.pilula.ativa { background: var(--teal-claro); color: #0b6b62; } .pilula.desativada { background: #eef2f6; color: var(--cinza); }

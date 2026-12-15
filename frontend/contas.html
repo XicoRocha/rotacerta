@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RotaCerta — Contas</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topo">
+  <h1>RotaCerta <small>Contas · administrador</small></h1>
+  <nav></nav>
+</header>
+<main class="pagina">
+  <section class="cartao" style="max-width:1000px">
+    <h2>Contas</h2>
+    <p class="dica">Cada pessoa tem a sua conta. <b>Central</b>: importar, horários, viaturas, moradas, distribuir e enviar.
+      <b>Direção</b>: só o resumo diário. <b>Motorista</b>: só a sua rota, entra com o nome e um PIN de 4 a 6 algarismos.
+      <b>Administrador</b>: tudo, e gere as contas. As palavras-passe e os PIN não ficam guardados (só uma impressão cifrada):
+      se alguém se esquecer, defina um novo.</p>
+    <table class="contas">
+      <thead><tr><th>Nome</th><th>Utilizador</th><th>Perfil</th><th>Estado</th><th>Última entrada</th><th></th></tr></thead>
+      <tbody id="tabContas"></tbody>
+    </table>
+    <div id="msgContas"></div>
+  </section>
+
+  <section class="cartao" style="max-width:1000px;margin-top:12px">
+    <h2>Nova conta</h2>
+    <form class="formulario linha" id="formConta" autocomplete="off" style="align-items:flex-end">
+      <label>Perfil<select id="ncPerfil">
+        <option value="motorista">Motorista</option><option value="central">Central</option>
+        <option value="direcao">Direção</option><option value="administrador">Administrador</option></select></label>
+      <label>Nome<input id="ncNome" list="listaMotoristas" required></label>
+      <label id="lblUtilizador" hidden>Utilizador (sem espaços)<input id="ncUtilizador" pattern="[A-Za-z0-9._\-]{3,40}"></label>
+      <label><span id="lblSegredo">PIN (4 a 6 algarismos)</span><input id="ncSegredo" type="password" required autocomplete="new-password"></label>
+      <button class="prim" style="width:auto">Criar conta</button>
+    </form>
+    <datalist id="listaMotoristas"></datalist>
+    <p class="dica" id="dicaMotorista">O nome do motorista tem de ser igual ao do horário semanal, para a conta ficar ligada às suas rotas.</p>
+    <div id="msgNova"></div>
+  </section>
+</main>
+<script src="js/comum.js"></script>
+<script src="js/contas.js"></script>
+</body>
+</html>

@@ -9,9 +9,83 @@ async function api(url, opcoes = {}) {
     const d = corpo && corpo.detail;
     let msg = (d && d.mensagem) || (typeof d === "string" ? d : `Erro ${r.status}`);
     if (d && d.erros) msg += ": " + d.erros.map((e) => `linha ${e.linha}, ${e.campo} — ${e.mensagem}`).join("; ");
-    throw new Error(msg);
+    // sessão terminada a meio do trabalho: volta-se ao ecrã de entrada e depois a esta página
+    if (r.status === 401 && !url.startsWith("/api/auth/") && location.pathname !== "/entrar.html") irParaEntrada();
+    const erro = new Error(msg); erro.status = r.status;
+    throw erro;
   }
   return corpo;
+}
+
+// ---------- Login por perfil (US12/NF03) ----------
+const INICIO_DO_PERFIL = { administrador: "/", central: "/", direcao: "/direcao.html", motorista: "/motorista.html" };
+const LIGACOES_TOPO = [
+  ["/", "Central", ["administrador", "central"]],
+  ["/motorista.html", "Motorista", ["administrador", "central"]],
+  ["/direcao.html", "Direção", ["administrador", "central", "direcao"]],
+  ["/contas.html", "Contas", ["administrador"]],
+  ["/docs", "API", ["administrador"]],
+];
+let eu = null, _sessao = null;
+function irParaEntrada() {
+  location.replace("/entrar.html?voltar=" + encodeURIComponent(location.pathname + location.search + location.hash));
+}
+// Cada página chama sessao([...perfis que a podem abrir]); devolve sempre a mesma promessa.
+function sessao(perfis) { return _sessao || (_sessao = exigirSessao(perfis)); }
+async function exigirSessao(perfis) {
+  try {
+    eu = await api("/api/auth/eu");
+    try { localStorage.setItem("rotacerta-eu", JSON.stringify(eu)); } catch (e) { /* sem armazenamento */ }
+  } catch (e) {
+    if (e.status === 401) { irParaEntrada(); return new Promise(() => {}); }
+    // sem rede (ex.: motorista sem dados móveis): usa-se quem entrou da última vez, para ver a rota guardada
+    try { eu = JSON.parse(localStorage.getItem("rotacerta-eu")); } catch (x) { eu = null; }
+    if (!eu) throw e;
+  }
+  if (!perfis.includes(eu.perfil)) { location.replace(INICIO_DO_PERFIL[eu.perfil]); return new Promise(() => {}); }
+  montarTopo();
+  return eu;
+}
+function montarTopo() {
+  const nav = document.querySelector("header.topo nav");
+  if (!nav) return;
+  const aqui = location.pathname === "/index.html" ? "/" : location.pathname;
+  nav.innerHTML = LIGACOES_TOPO.filter(([, , p]) => p.includes(eu.perfil))
+    .map(([url, nome]) => `<a href="${url}" class="${url === aqui ? "ativo" : ""}">${nome}</a>`).join("") +
+    `<span class="quem" title="${esc(eu.nome_perfil)}">${esc(eu.nome)}<small>${esc(eu.nome_perfil)}</small></span>` +
+    (eu.perfil !== "motorista" ? `<button class="mini" id="btnMinhaPalavraPasse" title="Mudar a minha palavra-passe">🔑</button>` : "") +
+    `<button class="mini" id="btnSair">Sair</button>`;
+  $("#btnSair").onclick = async () => {
+    try { await api("/api/auth/sair", { method: "POST" }); } catch (e) { /* sai na mesma */ }
+    try { localStorage.removeItem("rotacerta-eu"); } catch (e) { /* sem armazenamento */ }
+    location.replace("/entrar.html");
+  };
+  if ($("#btnMinhaPalavraPasse")) $("#btnMinhaPalavraPasse").onclick = abrirMudarPalavraPasse;
+}
+function abrirMudarPalavraPasse() {
+  let d = $("#dlgPalavraPasse");
+  if (!d) {
+    document.body.insertAdjacentHTML("beforeend", `<dialog id="dlgPalavraPasse" class="dialogo"><form method="dialog">
+      <h2>Mudar a minha palavra-passe</h2>
+      <label>Palavra-passe atual<input type="password" id="ppAtual" autocomplete="current-password" required></label>
+      <label>Nova (pelo menos 8 caracteres)<input type="password" id="ppNova" autocomplete="new-password" minlength="8" required></label>
+      <label>Repetir a nova<input type="password" id="ppRepetir" autocomplete="new-password" minlength="8" required></label>
+      <div id="msgPalavraPasse"></div>
+      <div class="linha"><button class="prim" id="ppGuardar" value="guardar">Guardar</button><button value="cancelar" formnovalidate>Cancelar</button></div>
+    </form></dialog>`);
+    d = $("#dlgPalavraPasse");
+    $("#ppGuardar").onclick = async (ev) => {
+      ev.preventDefault();
+      if ($("#ppNova").value !== $("#ppRepetir").value) return mensagem($("#msgPalavraPasse"), "As duas palavras-passe novas não são iguais.", "erro");
+      try {
+        await api("/api/auth/palavra-passe", json("POST", { atual: $("#ppAtual").value, nova: $("#ppNova").value }));
+        mensagem($("#msgPalavraPasse"), "Palavra-passe mudada. As outras sessões abertas com esta conta foram fechadas.");
+        setTimeout(() => d.close(), 1500);
+      } catch (e) { mensagem($("#msgPalavraPasse"), e.message, "erro"); }
+    };
+  }
+  d.querySelectorAll("input").forEach((i) => { i.value = ""; }); mensagem($("#msgPalavraPasse"), "");
+  d.showModal();
 }
 const json = (metodo, corpo) => ({ method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
 

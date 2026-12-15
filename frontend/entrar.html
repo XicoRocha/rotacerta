@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RotaCerta — Entrar</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topo"><h1>RotaCerta <small>transporte não urgente de doentes</small></h1></header>
+<main class="entrada">
+  <section class="cartao" id="cartaoPrimeiraVez" hidden>
+    <h2>Primeira vez: criar o administrador</h2>
+    <p class="dica">Ainda não há contas. Esta conta gere as contas da central, da direção e dos motoristas.</p>
+    <form class="formulario" id="formPrimeiraVez" autocomplete="off">
+      <label>Nome<input id="pvNome" required></label>
+      <label>Utilizador (sem espaços)<input id="pvUtilizador" required pattern="[A-Za-z0-9._\-]{3,40}" autocomplete="username"></label>
+      <label>Palavra-passe (pelo menos 8 caracteres)<input id="pvPalavraPasse" type="password" minlength="8" required autocomplete="new-password"></label>
+      <label>Repetir a palavra-passe<input id="pvRepetir" type="password" minlength="8" required autocomplete="new-password"></label>
+      <button class="prim">Criar e entrar</button>
+    </form>
+    <div id="msgPrimeiraVez"></div>
+  </section>
+
+  <section class="cartao" id="cartaoEntrar" hidden>
+    <div class="abas-entrada" role="tablist">
+      <button role="tab" id="abaMotorista" aria-selected="false">Motorista</button>
+      <button role="tab" id="abaEquipa" aria-selected="true">Central · Direção</button>
+    </div>
+    <form class="formulario" id="formMotorista" hidden>
+      <label>O meu nome<select id="emMotorista" required></select></label>
+      <label>PIN<input id="emPin" class="pin" type="password" inputmode="numeric" pattern="\d{4,6}" maxlength="6" required autocomplete="current-password"></label>
+      <button class="prim">Entrar</button>
+      <p class="dica">Esqueceu-se do PIN? Peça um novo ao administrador.</p>
+    </form>
+    <form class="formulario" id="formEquipa">
+      <label>Utilizador<input id="emUtilizador" required autocomplete="username" autocapitalize="none"></label>
+      <label>Palavra-passe<input id="emPalavraPasse" type="password" required autocomplete="current-password"></label>
+      <button class="prim">Entrar</button>
+    </form>
+    <div id="msgEntrar"></div>
+  </section>
+</main>
+<script src="js/comum.js"></script>
+<script src="js/entrar.js"></script>
+</body>
+</html>

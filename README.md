@@ -36,9 +36,23 @@ python -m uvicorn backend.app.main:app --reload
 | http://localhost:8000 | Central (importar, horários, moradas, distribuir, aprovar, enviar) |
 | http://localhost:8000/motorista.html | Motorista (a minha rota: navegar ou só lista) |
 | http://localhost:8000/direcao.html | Direção (resumo diário) |
+| http://localhost:8000/contas.html | Contas (só administrador) |
 | http://localhost:8000/docs | Documentação da API (OpenAPI/Swagger) |
 
+### Entrar (US12/NF03)
+Na **primeira vez** que abre o RotaCerta aparece **"Criar o administrador"**: essa conta cria depois, em **Contas**, as contas da central, da direção e dos motoristas.
+
+| Perfil | Entra com | Vê / faz |
+|---|---|---|
+| Administrador | utilizador + palavra-passe | tudo, e gere as contas |
+| Central | utilizador + palavra-passe | importar, horários, viaturas, moradas, distribuir, aprovar, enviar |
+| Direção | utilizador + palavra-passe | só o resumo diário |
+| Motorista | o seu nome + PIN (4 a 6 algarismos) | só a sua rota; a sessão fica aberta no telemóvel 30 dias |
+
+As palavras-passe e os PIN nunca são guardados (só o hash *scrypt* com sal); 5 tentativas erradas bloqueiam a conta 5 minutos. Se o administrador se esquecer da palavra-passe, no PC do servidor: `python ferramentas/repor_administrador.py <utilizador>`.
+
 ### Demonstração em 1 minuto
+0. Criar o administrador (primeira vez) e entrar.
 1. Central → aba **Horários semanais** → **Horário de exemplo** (traz também as viaturas VDTD 01 a 05). Volte à aba **Distribuição do dia** → **Exemplo: PDF da Decimal** (ou **Exemplo: formato RotaCerta**): os motoristas do dia aparecem sozinhos.
 2. Confirmar as 3 moradas (clicar, arrastar o pino, **Confirmar**).
 3. **Distribuir pelos motoristas** → abrir uma rota → **Aprovar** → **Enviar ao motorista**.
@@ -108,7 +122,9 @@ Os nomes dos testes começam pela User Story que verificam (ex.: `test_US05_nenh
 ```
 rotacerta/
 ├── backend/app/
-│   ├── api/rotas_api.py        # INTERFACE: endpoints REST (FastAPI)
+│   ├── api/rotas_api.py        # INTERFACE: endpoints REST (FastAPI), todos com verificação de perfil
+│   ├── api/rotas_auth.py       # INTERFACE: entrar, sair, contas e quem pode o quê (US12/NF03)
+│   ├── autenticacao.py         # LÓGICA: contas, hash das palavras-passe/PIN, sessões, bloqueio
 │   ├── servicos.py             # LÓGICA: casos de uso (junta domínio e dados)
 │   ├── dominio/                # LÓGICA: regras puras, testáveis isoladamente
 │   │   ├── morada.py           #   US20 morada separada em rua, porta, andar, código postal, freguesia
@@ -124,10 +140,10 @@ rotacerta/
 │   ├── dados/bd.py             # DADOS: esquema SQLite (com migração das bases de dados antigas)
 │   ├── config.py               # parâmetros (quartel, velocidade média, limite de desequilíbrio…)
 │   └── main.py                 # arranque da aplicação
-├── frontend/                   # INTERFACE web: central, motorista, direção (Leaflet incluído)
+├── frontend/                   # INTERFACE web: entrar, central, motorista, direção, contas (Leaflet incluído)
 ├── dados_exemplo/              # ficheiros FICTÍCIOS: PDF da Decimal, formato RotaCerta (e modelo), turnos, horário semanal, moradas
 ├── tests/                      # testes por User Story + integração
-├── ferramentas/                # gerar dados de exemplo; gerar registo de testes
+├── ferramentas/                # gerar dados de exemplo, registo de testes, repor a palavra-passe do administrador
 ├── prototipo/                  # protótipo descartável do Sprint 1
 └── docs/                       # documentos dos sprints
 ```

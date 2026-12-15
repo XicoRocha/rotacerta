@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .api import rotas_api
+from .api import rotas_api, rotas_auth
 from .dados.bd import copia_de_seguranca, ligar
 from .servicos import (atualizar_pontos_fixos, carregar_moradas_confirmadas, desfazer_confirmacoes_aproximadas,
                        preencher_moradas_estruturadas)
@@ -25,10 +25,11 @@ def criar_app(caminho_bd=None) -> FastAPI:
     desfazer_confirmacoes_aproximadas(con)   # moradas "confirmadas" sem mover o pino voltam a ser pedidas
     preencher_moradas_estruturadas(con)      # US20: casas antigas recebem rua, porta, código postal e freguesia
 
-    app = FastAPI(title="RotaCerta API", version="0.2.0",
-                  description="Rotas otimizadas para o transporte não urgente de doentes (Sprint 2).")
+    app = FastAPI(title="RotaCerta API", version="0.3.0",
+                  description="Rotas otimizadas para o transporte não urgente de doentes (Sprint 3).")
     app.state.con = con
-    app.dependency_overrides[rotas_api.get_con] = lambda: con
+    app.dependency_overrides[rotas_auth.get_con] = lambda: con
+    app.include_router(rotas_auth.router)
     app.include_router(rotas_api.router)
     app.mount("/", StaticFiles(directory=config.PASTA_FRONTEND, html=True), name="frontend")
     return app

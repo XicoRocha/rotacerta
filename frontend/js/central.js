@@ -298,4 +298,4 @@ $("#btnEnviar").onclick = async () => {
   } catch (e) { mensagem($("#msgRota"), e.message, "erro"); }
 };
 
-carregarListagens().catch((e) => mensagem($("#msgImportar"), e.message, "erro"));
+sessao(["central", "administrador"]).then(() => carregarListagens()).catch((e) => mensagem($("#msgImportar"), e.message, "erro"));
