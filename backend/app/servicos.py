@@ -330,11 +330,35 @@ def servicos_da_listagem(con, listagem_id):
              "tem_retorno": bool(l["tem_retorno"])} for l in linhas]
 
 
-# ---------------------------------------------------------------- turnos (US04)
-def criar_turno(con, data, motorista, viatura, capacidade, inicio, fim):
-    i, f = ler_hora(inicio), ler_hora(fim)
-    if i is None or f is None or f <= i:
-        raise ErroNegocio("horário inválido: use HH:MM e fim depois do início")
+# ---------------------------------------------------------------- turnos do dia (US04)
+def _hoje():
+    return date.today()   # função à parte para os testes poderem fixar o dia
+
+
+def _data(texto):
+    try:
+        return date.fromisoformat(str(texto))
+    except ValueError:
+        raise ErroNegocio("data inválida: use AAAA-MM-DD")
+
+
+def _rota_fechada(con, turno_id):
+    return con.execute("SELECT 1 FROM rota WHERE turno_id=? AND estado IN ('aprovada', 'enviada')",
+                       (turno_id,)).fetchone() is not None
+
+
+def _remover_rotas_propostas(con, turno_id):
+    """Os horários deste turno mudaram: a rota proposta deixa de servir e é preciso distribuir de novo."""
+    n = con.execute("SELECT COUNT(*) FROM rota WHERE turno_id=?", (turno_id,)).fetchone()[0]
+    con.execute("DELETE FROM paragem WHERE rota_id IN (SELECT id FROM rota WHERE turno_id=?)", (turno_id,))
+    con.execute("DELETE FROM rota WHERE turno_id=?", (turno_id,))
+    return n
+
+
+def _motorista_e_viatura(con, motorista, viatura, capacidade):
+    motorista, viatura = str(motorista or "").strip(), str(viatura or "").strip()
+    if not motorista or not viatura:
+        raise ErroNegocio("indique o motorista e a viatura")
     if int(capacidade) <= 0:
         raise ErroNegocio("a capacidade da viatura tem de ser maior do que 0")
     con.execute("INSERT OR IGNORE INTO motorista (nome) VALUES (?)", (motorista,))
@@ -342,9 +366,27 @@ def criar_turno(con, data, motorista, viatura, capacidade, inicio, fim):
                 "ON CONFLICT(matricula) DO UPDATE SET capacidade=excluded.capacidade", (viatura, int(capacidade)))
     mid = con.execute("SELECT id FROM motorista WHERE nome=?", (motorista,)).fetchone()[0]
     vid = con.execute("SELECT id FROM viatura WHERE matricula=?", (viatura,)).fetchone()[0]
-    con.execute("""INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim) VALUES (?,?,?,?,?)
+    return mid, vid
+
+
+def criar_turno(con, data, motorista, viatura, capacidade, inicio, fim):
+    """Turno só para este dia: acrescenta um motorista ou muda as horas/viatura de quem vem do
+    horário semanal. O horário semanal não é alterado."""
+    _data(data)
+    i, f = ler_hora(inicio), ler_hora(fim)
+    if i is None or f is None or f <= i:
+        raise ErroNegocio("horário inválido: use HH:MM e fim depois do início")
+    mid, vid = _motorista_e_viatura(con, motorista, viatura, capacidade)
+    antigo = con.execute("SELECT id, viatura_id, inicio, fim FROM turno WHERE data=? AND motorista_id=?",
+                         (data, mid)).fetchone()
+    if antigo and (antigo["viatura_id"], antigo["inicio"], antigo["fim"]) != (vid, i, f):
+        if _rota_fechada(con, antigo["id"]):
+            raise ErroNegocio("a rota deste motorista já foi aprovada ou enviada: não é possível mudar o turno", 409)
+        _remover_rotas_propostas(con, antigo["id"])
+    con.execute("DELETE FROM turno_folga WHERE data=? AND motorista_id=?", (data, mid))
+    con.execute("""INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim, origem) VALUES (?,?,?,?,?,'dia')
                    ON CONFLICT(data, motorista_id) DO UPDATE SET viatura_id=excluded.viatura_id,
-                   inicio=excluded.inicio, fim=excluded.fim""", (data, mid, vid, i, f))
+                   inicio=excluded.inicio, fim=excluded.fim, origem='dia'""", (data, mid, vid, i, f))
     con.commit()
     return con.execute("SELECT id FROM turno WHERE data=? AND motorista_id=?", (data, mid)).fetchone()[0]
 
@@ -365,27 +407,217 @@ def importar_turnos(con, conteudo: bytes) -> int:
     return n
 
 
+def preparar_dia(con, data):
+    """US19: os turnos de um dia vêm do horário semanal. Quem tem horário nesse dia da semana recebe
+    um turno, exceto se a central lhe deu folga ou mudou o turno só para esse dia (origem 'dia').
+    Se o horário semanal mudar, os dias de hoje em diante acompanham a mudança; os dias passados que
+    já tinham turnos e as rotas aprovadas ou enviadas nunca são alterados."""
+    d = _data(data)
+    existentes = {t["motorista_id"]: t for t in con.execute(
+        "SELECT id, motorista_id, viatura_id, inicio, fim, origem FROM turno WHERE data=?", (data,))}
+    folgas = {r[0] for r in con.execute("SELECT motorista_id FROM turno_folga WHERE data=?", (data,))}
+    if d < _hoje() and (existentes or folgas):
+        return False
+    previstos = {h["motorista_id"]: h for h in con.execute(
+        """SELECT h.motorista_id, h.inicio, h.fim, m.viatura_habitual_id AS viatura_id
+           FROM horario_semanal h JOIN motorista m ON m.id=h.motorista_id
+           WHERE h.dia=? AND m.viatura_habitual_id IS NOT NULL""", (d.weekday(),))}
+    mudou = False
+    for mid, h in previstos.items():
+        t = existentes.get(mid)
+        if mid in folgas:
+            continue
+        if t is None:
+            con.execute("INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim, origem) "
+                        "VALUES (?,?,?,?,?,'semanal')", (data, mid, h["viatura_id"], h["inicio"], h["fim"]))
+            mudou = True
+        elif t["origem"] == "semanal" and (t["viatura_id"], t["inicio"], t["fim"]) != \
+                (h["viatura_id"], h["inicio"], h["fim"]) and not _rota_fechada(con, t["id"]):
+            _remover_rotas_propostas(con, t["id"])
+            con.execute("UPDATE turno SET viatura_id=?, inicio=?, fim=? WHERE id=?",
+                        (h["viatura_id"], h["inicio"], h["fim"], t["id"]))
+            mudou = True
+    for mid, t in existentes.items():
+        if t["origem"] == "semanal" and mid not in previstos and not _rota_fechada(con, t["id"]):
+            _remover_rotas_propostas(con, t["id"])
+            con.execute("DELETE FROM turno WHERE id=?", (t["id"],))
+            mudou = True
+    if mudou:
+        con.commit()
+    return mudou
+
+
+def _semanal_do_dia(con, data):
+    d = _data(data)
+    return {h["motorista_id"]: f"{hhmm(h['inicio'])}–{hhmm(h['fim'])}" for h in con.execute(
+        """SELECT h.motorista_id, h.inicio, h.fim FROM horario_semanal h JOIN motorista m ON m.id=h.motorista_id
+           WHERE h.dia=? AND m.viatura_habitual_id IS NOT NULL""", (d.weekday(),))}
+
+
 def listar_turnos(con, data):
-    linhas = con.execute("""SELECT t.id, t.data, t.inicio, t.fim, m.id AS motorista_id, m.nome AS motorista,
+    preparar_dia(con, data)
+    semanal = _semanal_do_dia(con, data)
+    linhas = con.execute("""SELECT t.id, t.data, t.inicio, t.fim, t.origem, m.id AS motorista_id, m.nome AS motorista,
                             v.matricula AS viatura, v.capacidade FROM turno t
                             JOIN motorista m ON m.id=t.motorista_id JOIN viatura v ON v.id=t.viatura_id
                             WHERE t.data=? ORDER BY t.inicio, m.nome""", (data,)).fetchall()
-    return [{**dict(l), "inicio": hhmm(l["inicio"]), "fim": hhmm(l["fim"])} for l in linhas]
+    return [{**dict(l), "inicio": hhmm(l["inicio"]), "fim": hhmm(l["fim"]),
+             "horario_semanal": semanal.get(l["motorista_id"])} for l in linhas]
+
+
+def folgas_do_dia(con, data):
+    """Motoristas que têm horário semanal neste dia mas foram tirados só deste dia."""
+    semanal = _semanal_do_dia(con, data)
+    return [{"motorista_id": r["id"], "motorista": r["nome"], "horario_semanal": semanal.get(r["id"])}
+            for r in con.execute("""SELECT m.id, m.nome FROM turno_folga f JOIN motorista m ON m.id=f.motorista_id
+                                    WHERE f.data=? ORDER BY m.nome""", (data,))]
 
 
 def apagar_turno(con, turno_id):
-    """Apaga um turno registado por engano. As rotas ainda propostas desse turno são removidas
-    (é preciso distribuir de novo); se a rota já foi aprovada ou enviada, o turno não pode ser apagado."""
-    if not con.execute("SELECT 1 FROM turno WHERE id=?", (turno_id,)).fetchone():
+    """Tira um motorista de um dia. Se ele tem horário semanal nesse dia, fica registada uma folga
+    (para não voltar a aparecer); o horário semanal não muda. As rotas ainda propostas desse turno são
+    removidas (é preciso distribuir de novo); se a rota já foi aprovada ou enviada, não pode ser apagado."""
+    t = con.execute("SELECT id, data, motorista_id FROM turno WHERE id=?", (turno_id,)).fetchone()
+    if not t:
         raise ErroNegocio("turno não encontrado", 404)
-    if con.execute("SELECT 1 FROM rota WHERE turno_id=? AND estado IN ('aprovada', 'enviada')", (turno_id,)).fetchone():
+    if _rota_fechada(con, turno_id):
         raise ErroNegocio("a rota deste motorista já foi aprovada ou enviada: não é possível apagar o turno", 409)
-    rotas = con.execute("SELECT COUNT(*) FROM rota WHERE turno_id=?", (turno_id,)).fetchone()[0]
-    con.execute("DELETE FROM paragem WHERE rota_id IN (SELECT id FROM rota WHERE turno_id=?)", (turno_id,))
-    con.execute("DELETE FROM rota WHERE turno_id=?", (turno_id,))
+    rotas = _remover_rotas_propostas(con, turno_id)
     con.execute("DELETE FROM turno WHERE id=?", (turno_id,))
+    folga = t["motorista_id"] in _semanal_do_dia(con, t["data"])
+    if folga:
+        con.execute("INSERT OR IGNORE INTO turno_folga (data, motorista_id) VALUES (?, ?)",
+                    (t["data"], t["motorista_id"]))
     con.commit()
-    return {"apagado": turno_id, "rotas_removidas": rotas}
+    return {"apagado": turno_id, "rotas_removidas": rotas, "folga": folga}
+
+
+def repor_semanal(con, data, motorista_id):
+    """Desfaz o que foi mudado só neste dia: o motorista volta a ter o turno do horário semanal."""
+    h = con.execute("""SELECT h.inicio, h.fim, m.viatura_habitual_id AS viatura_id FROM horario_semanal h
+                       JOIN motorista m ON m.id=h.motorista_id
+                       WHERE h.motorista_id=? AND h.dia=? AND m.viatura_habitual_id IS NOT NULL""",
+                    (motorista_id, _data(data).weekday())).fetchone()
+    if not h:
+        raise ErroNegocio("este motorista não tem horário semanal neste dia", 404)
+    t = con.execute("SELECT id, viatura_id, inicio, fim FROM turno WHERE data=? AND motorista_id=?",
+                    (data, motorista_id)).fetchone()
+    if t:
+        if (t["viatura_id"], t["inicio"], t["fim"]) != (h["viatura_id"], h["inicio"], h["fim"]):
+            if _rota_fechada(con, t["id"]):
+                raise ErroNegocio("a rota deste motorista já foi aprovada ou enviada: não é possível mudar o turno", 409)
+            _remover_rotas_propostas(con, t["id"])
+        con.execute("UPDATE turno SET viatura_id=?, inicio=?, fim=?, origem='semanal' WHERE id=?",
+                    (h["viatura_id"], h["inicio"], h["fim"], t["id"]))
+    else:
+        con.execute("INSERT INTO turno (data, motorista_id, viatura_id, inicio, fim, origem) VALUES (?,?,?,?,?,'semanal')",
+                    (data, motorista_id, h["viatura_id"], h["inicio"], h["fim"]))
+    con.execute("DELETE FROM turno_folga WHERE data=? AND motorista_id=?", (data, motorista_id))
+    con.commit()
+    return listar_turnos(con, data)
+
+
+# ---------------------------------------------------------------- horário semanal (US19)
+DIAS_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+_INTERVALO = re.compile(r"^\s*(\d{1,2})(?:[:h.](\d{2}))?\s*h?\s*(?:-|–|—|a|às|as|até)\s*(\d{1,2})(?:[:h.](\d{2}))?\s*h?\s*$",
+                        re.IGNORECASE)
+
+
+def ler_intervalo(texto):
+    """'07:00-15:00', '7-15', '7h30-15h' ou '08:00 às 16:00' -> (420, 900). Vazio ou 'folga' -> None."""
+    t = str(texto or "").strip()
+    if not t or normalizar(t) in ("folga", "-", "–", "f"):
+        return None
+    m = _INTERVALO.match(t)
+    if not m:
+        raise ErroNegocio(f"«{t}» não é um horário: escreva por exemplo 07:00-15:00 (ou deixe vazio para folga)")
+    h1, m1, h2, m2 = int(m.group(1)), int(m.group(2) or 0), int(m.group(3)), int(m.group(4) or 0)
+    if h1 > 23 or h2 > 24 or m1 > 59 or m2 > 59 or (h2 == 24 and m2):
+        raise ErroNegocio(f"«{t}» tem horas impossíveis")
+    i, f = h1 * 60 + m1, h2 * 60 + m2
+    if f <= i:
+        raise ErroNegocio(f"«{t}»: o fim tem de ser depois do início (turnos que passam a meia-noite ainda não são aceites)")
+    return i, f
+
+
+def horario_semanal(con):
+    linhas = con.execute("""SELECT m.id, m.nome, v.matricula, v.capacidade FROM motorista m
+                            JOIN viatura v ON v.id=m.viatura_habitual_id ORDER BY m.nome""").fetchall()
+    resultado = []
+    for m in linhas:
+        dias = [""] * 7
+        for h in con.execute("SELECT dia, inicio, fim FROM horario_semanal WHERE motorista_id=?", (m["id"],)):
+            dias[h["dia"]] = f"{hhmm(h['inicio'])}-{hhmm(h['fim'])}"
+        resultado.append({"motorista_id": m["id"], "motorista": m["nome"], "viatura": m["matricula"],
+                          "capacidade": m["capacidade"], "dias": dias})
+    return resultado
+
+
+def guardar_horario_semanal(con, motoristas):
+    """Substitui o horário semanal inteiro (é o que a central vê na aba «Horários semanais»).
+    Primeiro valida tudo; se houver um erro, nada é gravado. Depois os dias de hoje em diante que já
+    tinham turnos acompanham a mudança (exceto o que foi mudado só para um dia)."""
+    erros, vistos, validos = [], set(), []
+    for k, m in enumerate(motoristas, start=1):
+        nome = str(m.get("motorista") or "").strip()
+        viatura = str(m.get("viatura") or "").strip()
+        rotulo = f"linha {k}" + (f" ({nome})" if nome else "")
+        if not nome:
+            erros.append(f"{rotulo}: falta o nome do motorista")
+            continue
+        if nome.lower() in vistos:
+            erros.append(f"{rotulo}: o motorista aparece repetido")
+        vistos.add(nome.lower())
+        if not viatura:
+            erros.append(f"{rotulo}: falta a viatura habitual")
+        try:
+            capacidade = int(m.get("capacidade") or 0)
+        except (TypeError, ValueError):
+            capacidade = 0
+        if capacidade <= 0:
+            erros.append(f"{rotulo}: a lotação da viatura tem de ser maior do que 0")
+        dias = list(m.get("dias") or [])
+        if len(dias) != 7:
+            erros.append(f"{rotulo}: são precisos os 7 dias da semana (vazio = folga)")
+            continue
+        horas = []
+        for d, texto in enumerate(dias):
+            try:
+                horas.append(ler_intervalo(texto))
+            except ErroNegocio as e:
+                erros.append(f"{rotulo}, {DIAS_SEMANA[d]}: {e}")
+        validos.append((nome, viatura, capacidade, horas))
+    if erros:
+        raise ErroNegocio("o horário semanal não foi guardado:\n" + "\n".join(erros))
+    ficam = set()
+    for nome, viatura, capacidade, horas in validos:
+        mid, vid = _motorista_e_viatura(con, nome, viatura, capacidade)
+        ficam.add(mid)
+        con.execute("UPDATE motorista SET viatura_habitual_id=? WHERE id=?", (vid, mid))
+        con.execute("DELETE FROM horario_semanal WHERE motorista_id=?", (mid,))
+        con.executemany("INSERT INTO horario_semanal (motorista_id, dia, inicio, fim) VALUES (?,?,?,?)",
+                        [(mid, d, h[0], h[1]) for d, h in enumerate(horas) if h])
+    for (mid,) in con.execute("SELECT id FROM motorista WHERE viatura_habitual_id IS NOT NULL").fetchall():
+        if mid not in ficam:   # saiu do horário semanal
+            con.execute("UPDATE motorista SET viatura_habitual_id=NULL WHERE id=?", (mid,))
+            con.execute("DELETE FROM horario_semanal WHERE motorista_id=?", (mid,))
+    con.commit()
+    dias = [r[0] for r in con.execute(
+        "SELECT data FROM turno WHERE data>=? UNION SELECT data FROM turno_folga WHERE data>=? ORDER BY 1",
+        (_hoje().isoformat(), _hoje().isoformat()))]
+    atualizados = [d for d in dias if preparar_dia(con, d)]
+    return {"motoristas": len(validos), "dias_atualizados": atualizados}
+
+
+def importar_horario_semanal(con, conteudo: bytes):
+    """CSV com ';': Motorista;Viatura;Capacidade;Seg;Ter;Qua;Qui;Sex;Sáb;Dom (vazio = folga)."""
+    leitor = csv.reader(io.StringIO(conteudo.decode("utf-8-sig")), delimiter=";")
+    cabecalho = [normalizar(c) for c in next(leitor, [])]
+    if cabecalho[:3] != ["motorista", "viatura", "capacidade"] or len(cabecalho) < 10:
+        raise ErroNegocio("o ficheiro tem de ter as colunas Motorista;Viatura;Capacidade;Seg;Ter;Qua;Qui;Sex;Sáb;Dom")
+    motoristas = [{"motorista": l[0], "viatura": l[1], "capacidade": l[2], "dias": (l[3:10] + [""] * 7)[:7]}
+                  for l in leitor if any(c.strip() for c in l)]
+    return guardar_horario_semanal(con, motoristas)
 
 
 # ---------------------------------------------------------------- distribuição (US05, US07)
@@ -406,6 +638,7 @@ def _para_otimizar(l):
 
 
 def _turnos_otimizar(con, data):
+    preparar_dia(con, data)
     return [TurnoParaOtimizar(t["id"], t["inicio"], t["fim"], t["capacidade"]) for t in con.execute(
         "SELECT t.id, t.inicio, t.fim, v.capacidade FROM turno t JOIN viatura v ON v.id=t.viatura_id "
         "WHERE t.data=? ORDER BY t.id", (data,)).fetchall()]
@@ -435,7 +668,7 @@ def distribuir_listagem(con, listagem_id, limite=None):
         raise ErroNegocio("listagem não encontrada", 404)
     turnos = _turnos_otimizar(con, l["data"])
     if not turnos:
-        raise ErroNegocio(f"não há turnos registados para {l['data']}: registe os horários primeiro (US04)", 409)
+        raise ErroNegocio(f"não há turnos registados para {l['data']}: registe os horários primeiro (aba «Horários semanais» ou só para este dia)", 409)
     linhas = _pernas_da_listagem(con, listagem_id)
     sem_local = [x for x in linhas if x["r_lat"] is None or x["d_lat"] is None]
     pernas = [_para_otimizar(x) for x in linhas if x not in sem_local]
