@@ -131,3 +131,6 @@ main.entrada .cartao { width: min(420px, 100%); }
 input.pin { letter-spacing: 8px; text-align: center; font-size: 24px !important; font-variant-numeric: tabular-nums; }
 table.contas td { vertical-align: middle; }
 .pilula.ativa { background: var(--teal-claro); color: #0b6b62; } .pilula.desativada { background: #eef2f6; color: var(--cinza); }
+@media (max-width: 640px) {   /* telemóvel: o quadro de entrada fica logo no topo, acima do teclado */
+  main.entrada { place-items: start center; min-height: auto; padding-top: 20px; }
+}
