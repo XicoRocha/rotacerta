@@ -1,0 +1,33 @@
+digraph G {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=12, nodesep=0.3, ranksep=0.45, newrank=true];
+  node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor="#F2F5F7", color="#A9B4C0"];
+  edge [fontname="Helvetica", fontsize=9, color="#5B6B7F"];
+  subgraph cluster_clientes { label="Clientes (browser, sem instalar nada)"; fontname="Helvetica-Bold"; style="rounded,dashed"; color="#A9B4C0";
+    tel [label="Telemóvel do motorista\n(nome + PIN · rota · Navegar)"];
+    pc  [label="PC da central\n(importar · horários · distribuir · enviar)"];
+    dir [label="Direção\n(resumo diário)"];
+  }
+  wifi [label="Wi-Fi / rede do quartel (rede privada)\nHTTP · cookie de sessão HttpOnly, SameSite=Strict", shape=ellipse, fillcolor="white"];
+  subgraph cluster_servidor { label="PC servidor da central (Windows) · http://<IP>:8000"; fontname="Helvetica-Bold"; style="rounded"; color="#1B2A41"; penwidth=1.6;
+    bat [label="iniciar_servidor.bat\n(firewall: porta 8000, só rede privada)", fillcolor="white"];
+    app [label="Uvicorn + FastAPI\nAPI REST + páginas web\n(verificação de perfil em todas as rotas)", fillcolor="#1B2A41", fontcolor="white", color="#1B2A41"];
+    orto [label="OR-Tools\n(distribuição e ordem)", fillcolor="white"];
+    bd  [label="rotacerta.db (SQLite)", shape=cylinder, fillcolor="#E6F4F2", color="#0F8A7E"];
+    sal [label="rotacerta.sal\n(sal secreto)", shape=note, fillcolor="#E6F4F2", color="#0F8A7E"];
+    cop [label="copias_bd/\n(cópia diária, 14 dias)", shape=folder, fillcolor="#E6F4F2", color="#0F8A7E"];
+    bat -> app [style=dotted, arrowhead=none];
+    {rank=same; bat; app;}
+    {rank=same; orto; bd; sal;}
+    app -> orto; app -> bd; app -> sal [style=dashed]; bd -> cop [label="no arranque", style=dashed];
+  }
+  subgraph cluster_ext { label="Serviços públicos na internet (sem nomes de utentes)"; fontname="Helvetica-Bold"; style="rounded,dashed"; color="#C9A227";
+    osm [label="OpenStreetMap\n(fundo do mapa)", fillcolor="#FFF8E1", color="#C9A227"];
+    nom [label="Nominatim\n(«Procurar» morada)", fillcolor="#FFF8E1", color="#C9A227"];
+    gm  [label="Google Maps\n(navegação: só coordenadas)", fillcolor="#FFF8E1", color="#C9A227"];
+  }
+  tel -> wifi; pc -> wifi; dir -> wifi;
+  wifi -> app;
+  pc -> osm [style=dashed]; pc -> nom [style=dashed]; tel -> gm [style=dashed];
+  {rank=same; osm; nom; gm; wifi;}
+  {rank=same; tel; pc; dir;}
+}

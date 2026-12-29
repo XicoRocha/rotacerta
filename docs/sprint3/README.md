@@ -1,5 +1,12 @@
 # Sprint 3 — Implantação
 
+| Ficheiro | O que é |
+|---|---|
+| `Sprint3_Implantacao_RotaCerta.docx` / `.pdf` | Documento do Sprint 3 (modelo do professor preenchido; a amarelo o que falta depois dos testes com utilizadores) |
+| `registo_testes.md` · `resultados-testes.xml` | Registo dos 140 testes automáticos (`testes.bat`) |
+| `analise_robustez.md` | Robustez da distribuição com dias fictícios de 25 a 150 serviços (`python ferramentas/analise_robustez.py`) |
+| `imagens/diagrama_implantacao.png` · `imagens/modelo_dados.png` | Diagramas (fontes `.dot` ao lado; `dot -Tpng ficheiro.dot -o ficheiro.png`) |
+
 | Imagem | O que mostra |
 |---|---|
 | `imagens/implantacao_1_servidor.png` | `iniciar_servidor.bat` a correr no PC servidor, com o endereço para os outros aparelhos (29/12/2026) |
