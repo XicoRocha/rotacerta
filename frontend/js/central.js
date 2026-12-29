@@ -287,13 +287,27 @@ $("#btnAprovar").onclick = async () => {
   await carregarRotas(); await abrirRota(rotaAtual.id);
   mensagem($("#msgRota"), "Rota aprovada.");
 };
+let enderecoPublico;
+$("#ligacoes").addEventListener("click", async (ev) => {
+  if (ev.target.id !== "btnCopiarLigacao") return;
+  const url = $("#ligacoes a").href;
+  try { await navigator.clipboard.writeText(url); ev.target.textContent = "Copiada ✓"; }
+  catch (e) { ev.target.textContent = "Selecione e copie"; }
+});
 $("#btnEnviar").onclick = async () => {
   try {
     const r = await api(`/api/rotas/${rotaAtual.id}/ligacao`, { method: "POST" });
     await carregarRotas(); await abrirRota(rotaAtual.id);
-    const urlLista = location.origin + r.url_lista;
+    // o endereço do servidor na rede (iniciar_servidor.bat), para a ligação abrir no telemóvel do motorista
+    if (enderecoPublico === undefined) {
+      try { enderecoPublico = (await api("/api/auth/estado")).endereco_publico; } catch (e) { enderecoPublico = null; }
+    }
+    const base = enderecoPublico || location.origin;
+    const urlLista = base + r.url_lista;
+    const soNestePC = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base);
     $("#ligacoes").innerHTML = `<div class="msg ok">Ligação pronta para ${r.motorista}:<br>
-      <a href="${r.url_lista}" target="_blank">${urlLista}</a><br>
+      <a href="${urlLista}" target="_blank">${urlLista}</a> <button class="mini" id="btnCopiarLigacao">Copiar</button><br>
+      ${soNestePC ? `<b>Atenção:</b> esta ligação só abre neste computador. Para abrir no telemóvel do motorista, arranque o RotaCerta com <b>iniciar_servidor.bat</b>.<br>` : ""}
       Navegação direta: ${r.ligacoes_navegacao.map((u, k) => `<a href="${u}" target="_blank">troço ${k + 1}</a>`).join(" · ")}</div>`;
   } catch (e) { mensagem($("#msgRota"), e.message, "erro"); }
 };
