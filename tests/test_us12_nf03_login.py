@@ -27,7 +27,7 @@ def test_US12_sem_sessao_a_api_esta_fechada(sem_sessao):
 
 
 def test_US12_primeira_vez_cria_o_administrador_e_so_uma_vez(sem_sessao):
-    assert sem_sessao.get("/api/auth/estado").json() == {"ha_contas": False, "motoristas": []}
+    assert sem_sessao.get("/api/auth/estado").json() == {"ha_contas": False, "motoristas": [], "endereco_publico": None}
     r = sem_sessao.post("/api/auth/primeiro-administrador", json=ADMIN)
     assert r.status_code == 201 and r.json()["perfil"] == "administrador"
     assert sem_sessao.get("/api/auth/eu").json()["utilizador"] == "admin"
