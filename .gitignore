@@ -29,3 +29,6 @@ postback*.pdf
 copias_bd/
 __pycache__/
 .pytest_cache/
+
+# sal secreto dos pseudónimos (RGPD): fica só no servidor
+*.sal

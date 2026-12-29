@@ -175,7 +175,7 @@ function criarMapa(id) {
     return null;
   }
   const mapa = L.map(id).setView([41.10, -8.61], 12);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(mapa);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(mapa);
   return mapa;
 }
 function pino(lat, lon, texto, classe, opcoes = {}, cor = null) {

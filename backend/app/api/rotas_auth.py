@@ -109,7 +109,8 @@ def saude():
 @router.get("/auth/estado")
 def estado(con=Depends(get_con)):
     """Para o ecrã de entrada: se ainda não há contas, mostra-se a criação do administrador."""
-    return {"ha_contas": a.ha_contas(con), "motoristas": a.motoristas_com_conta(con)}
+    return {"ha_contas": a.ha_contas(con), "motoristas": a.motoristas_com_conta(con),
+            "endereco_publico": config.ENDERECO_PUBLICO}
 
 
 @router.post("/auth/primeiro-administrador", status_code=201)

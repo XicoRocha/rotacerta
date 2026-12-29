@@ -23,6 +23,9 @@ Requisitos: **Python 3.10 a 3.13** e ligação à internet na primeira instalaç
 ### Windows (forma mais rápida)
 Duplo clique em **`iniciar.bat`**. Na primeira vez cria o ambiente e instala as dependências; depois abre o browser em `http://localhost:8000`.
 
+### Na central (servidor para os PCs e telemóveis da rede)
+Duplo clique em **`iniciar_servidor.bat`**: mostra o endereço a abrir nos outros aparelhos (ex.: `http://192.168.1.50:8000`) e as ligações enviadas aos motoristas passam a levar esse endereço. Firewall, endereço fixo, arranque automático, cópias e atualização: **[docs/implantacao.md](docs/implantacao.md)**.
+
 ### Qualquer sistema (manual)
 ```bash
 python -m venv .venv
@@ -99,6 +102,9 @@ Colunas (modelo em `dados_exemplo/modelo_rotacerta.csv` ou em `http://localhost:
 
 ### Cópias de segurança automáticas
 Sempre que o servidor arranca, guarda uma cópia da base de dados do dia em `copias_bd/auto_AAAA-MM-DD_rotacerta.db` (ficam as últimas 14; as cópias feitas à mão nessa pasta nunca são apagadas). Para voltar atrás: parar o servidor, copiar a cópia escolhida para `rotacerta.db` e arrancar de novo.
+
+### Sal secreto dos pseudónimos
+No primeiro arranque é criado ao acaso o ficheiro `rotacerta.sal` ao lado da base de dados (fora do Git; também copiado para `copias_bd/`). É com ele que se calculam os códigos dos utentes, por isso quem tiver só a lista de nomes não consegue chegar aos códigos. Os testes e os exemplos usam o sal de demonstração. Também pode ser definido com a variável `ROTACERTA_SAL`.
 
 ### Reconhecer a mesma casa (US20)
 A morada é separada em rua, porta, andar, código postal e freguesia. A mesma casa é reconhecida, por ordem: pelo **mesmo utente com a mesma porta**, pelo **código postal + porta**, ou pela **rua + porta + freguesia** (ignorando "Nº", andar, pontuação e abreviaturas como "R." e "Tv."). Se for só parecida, a central vê **"É a mesma que…?"** e confirma com um clique; essa escrita passa a ser reconhecida sozinha.

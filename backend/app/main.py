@@ -1,21 +1,25 @@
 """Ponto de entrada da aplicação RotaCerta.
 
-Correr:  uvicorn backend.app.main:app --reload
-Abrir:   http://localhost:8000          (centralista)
+Correr:  iniciar.bat (só neste PC) ou iniciar_servidor.bat (PCs e telemóveis da rede; ver docs/implantacao.md)
+Abrir:   http://localhost:8000          (entrar)
          http://localhost:8000/docs     (documentação da API)
 """
+import os
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .api import rotas_api, rotas_auth
-from .dados.bd import copia_de_seguranca, ligar
+from .dados.bd import copia_de_seguranca, ligar, sal_do_servidor
 from .servicos import (atualizar_pontos_fixos, carregar_moradas_confirmadas, desfazer_confirmacoes_aproximadas,
                        preencher_moradas_estruturadas)
 
 
 def criar_app(caminho_bd=None) -> FastAPI:
     caminho = caminho_bd or config.CAMINHO_BD
+    if not os.environ.get("ROTACERTA_SAL"):
+        config.SAL_PSEUDONIMO = sal_do_servidor(caminho) or config.SAL_DEMONSTRACAO
     copia_de_seguranca(caminho)   # uma cópia por dia em copias_bd/, antes de qualquer migração
     con = ligar(caminho)
     moradas = config.PASTA_EXEMPLOS / "moradas_confirmadas.csv"

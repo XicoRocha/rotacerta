@@ -31,7 +31,10 @@ LIMITE_DESEQUILIBRIO_MIN = 45    # diferença máxima de trabalho entre motorist
 TEMPO_MAX_OTIMIZACAO_S = 20      # tempo MÁXIMO por distribuição (pára antes se já estiver equilibrado)
 
 # Sal da pseudonimização (mudar em produção)
-SAL_PSEUDONIMO = os.environ.get("ROTACERTA_SAL", "rotacerta-demo")
+SAL_DEMONSTRACAO = "rotacerta-demo"
+# Sal secreto dos pseudónimos dos utentes. Em produção vem de ROTACERTA_SAL ou do ficheiro rotacerta.sal criado
+# sozinho ao lado da base de dados na primeira vez (main.py); "rotacerta-demo" só para testes e exemplos.
+SAL_PSEUDONIMO = os.environ.get("ROTACERTA_SAL", SAL_DEMONSTRACAO)
 
 # Login (US12/NF03)
 SESSAO_HORAS = 12                 # central, direção e administrador
@@ -40,3 +43,7 @@ TENTATIVAS_ANTES_DE_BLOQUEAR = 5
 MINUTOS_BLOQUEIO = 5
 # Com HTTPS (servidor publicado), pôr ROTACERTA_COOKIE_SEGURO=1 para o cookie só viajar cifrado
 COOKIE_SEGURO = os.environ.get("ROTACERTA_COOKIE_SEGURO") == "1"
+
+# Implantação: endereço com que os telemóveis e os outros PCs chegam ao servidor (ex.: http://192.168.1.50:8000).
+# O iniciar_servidor.bat preenche-o sozinho; serve para as ligações enviadas aos motoristas.
+ENDERECO_PUBLICO = (os.environ.get("ROTACERTA_ENDERECO") or "").rstrip("/") or None

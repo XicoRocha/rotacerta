@@ -1,7 +1,7 @@
 """US12 — o nome do utente nunca é guardado: só um pseudónimo estável."""
 import hashlib
 
-from ..config import SAL_PSEUDONIMO
+from .. import config   # o sal é lido a cada chamada: em produção é definido no arranque (main.py)
 
 
 def pseudonimo(nome: str, morada: str) -> str:
@@ -9,7 +9,7 @@ def pseudonimo(nome: str, morada: str) -> str:
 
     Usa nome + morada para distinguir homónimos. Não é reversível sem o sal.
     """
-    base = f"{SAL_PSEUDONIMO}|{nome.strip().lower()}|{morada.strip().lower()}"
+    base = f"{config.SAL_PSEUDONIMO}|{nome.strip().lower()}|{morada.strip().lower()}"
     return "U-" + hashlib.sha256(base.encode("utf-8")).hexdigest()[:8]
 
 
@@ -19,5 +19,5 @@ def chave_utente(nome: str) -> str:
     Também não é reversível sem o sal e nunca é mostrado. Dois homónimos têm a mesma chave, por isso a
     memória por utente só é usada quando o número de porta também coincide.
     """
-    base = f"{SAL_PSEUDONIMO}|utente|{' '.join(nome.strip().lower().split())}"
+    base = f"{config.SAL_PSEUDONIMO}|utente|{' '.join(nome.strip().lower().split())}"
     return hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]
