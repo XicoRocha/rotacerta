@@ -143,6 +143,21 @@ CREATE TABLE IF NOT EXISTS por_atribuir (
 """
 
 
+def sal_do_servidor(caminho):
+    """Sal secreto dos pseudónimos (RGPD): fica no ficheiro rotacerta.sal ao lado da base de dados, fora do
+    Git, e é criado ao acaso na primeira vez. Sem ele os códigos dos utentes não se conseguem recalcular a
+    partir de uma lista de nomes. Se o ficheiro se perder, os dados não se perdem: só a memória «este utente
+    mora aqui» (US20) recomeça."""
+    caminho = Path(caminho)
+    if str(caminho) == ":memory:":
+        return None
+    ficheiro = caminho.with_suffix(".sal")
+    if not ficheiro.exists():
+        import secrets
+        ficheiro.write_text(secrets.token_hex(32), encoding="utf-8")
+    return ficheiro.read_text(encoding="utf-8").strip()
+
+
 def copia_de_seguranca(caminho, guardar=14):
     """Antes de abrir a base de dados, guarda uma cópia por dia em copias_bd/ (ao lado do ficheiro) e
     mantém as últimas `guardar`. Assim nunca se perde o trabalho da central (moradas, horários, viaturas)."""
@@ -152,6 +167,9 @@ def copia_de_seguranca(caminho, guardar=14):
     pasta = caminho.parent / "copias_bd"
     pasta.mkdir(exist_ok=True)
     destino = pasta / f"auto_{date.today().isoformat()}_{caminho.stem}.db"
+    sal = caminho.with_suffix(".sal")
+    if sal.exists() and not (pasta / sal.name).exists():
+        (pasta / sal.name).write_bytes(sal.read_bytes())   # sem o sal, uma cópia antiga perde a memória dos utentes
     if not destino.exists():
         origem = sqlite3.connect(caminho)
         copia = sqlite3.connect(destino)
