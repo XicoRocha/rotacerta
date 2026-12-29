@@ -53,7 +53,8 @@ $("#formPrimeiraVez").onsubmit = async (ev) => {
     : `<option value="">(ainda não há motoristas com conta)</option>`;
   const ultimo = (() => { try { return JSON.parse(localStorage.getItem("rotacerta-eu")); } catch (e) { return null; } })();
   if (ultimo && ultimo.motorista_id) $("#emMotorista").value = ultimo.motorista_id;
-  let modo = "equipa";
+  // num telemóvel quem entra é quase sempre o motorista; num PC, a central
+  let modo = window.matchMedia("(max-width: 640px)").matches ? "motorista" : "equipa";
   try { modo = localStorage.getItem("rotacerta-modo-entrada") || modo; } catch (e) { /* sem armazenamento */ }
   if ((parametros.get("voltar") || "").startsWith("/motorista.html")) modo = "motorista";
   mostrarModo(modo);
