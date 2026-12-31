@@ -14,7 +14,8 @@ Regras observadas numa listagem real (23-11-2026, pseudonimizada na análise):
 * a morada é separada em campos (US20): rua e porta vêm do Embarque, o código postal da Morada
   (quando é a mesma rua).
 
-O nome e o telefone do utente nunca são guardados: o nome só serve para o pseudónimo (US12).
+O telefone do utente nunca é guardado. O nome só fica na base de dados até ao dia seguinte ao serviço, para o
+motorista reconhecer quem vai buscar; depois disso fica só o pseudónimo (US12, decisão do Sprint 3).
 """
 import io
 import re
@@ -24,7 +25,7 @@ from typing import Optional
 from ..dominio.geocodificacao import FREGUESIAS, normalizar
 from ..dominio.modelos import ErroLinha, ServicoImportado
 from ..dominio.morada import analisar_morada, semelhanca_rua
-from ..dominio.pseudonimizacao import chave_utente, pseudonimo
+from ..dominio.pseudonimizacao import chave_utente, nome_para_motorista, pseudonimo
 from .base import ErroImportacao, ler_hora
 
 # nome interno -> como a coluna aparece no cabeçalho (normalizado, sem espaços)
@@ -187,7 +188,7 @@ def ler_listagem_pdf(conteudo: bytes):
                 acompanhante=bool(_sim(campo("acomp"))), origem_e_casa=origem_casa, destino_e_casa=destino_casa,
                 processo=campo("proc").replace(" ", "") or None,
                 hora_recolha=hora_saida if (origem_casa and hora_saida is not None) else None,
-                morada=estruturada, utente_chave=chave_utente(utente),
+                morada=estruturada, utente_chave=chave_utente(utente), utente_nome=nome_para_motorista(utente),
             ))
     if erros:
         raise ErroImportacao(erros)

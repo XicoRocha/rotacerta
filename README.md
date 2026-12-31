@@ -139,7 +139,7 @@ rotacerta/
 │   │   ├── distancias.py       #   matriz de distâncias/tempos (local ou OSRM) com cache
 │   │   ├── distribuicao.py     #   US05/US07 OR-Tools: várias viaturas, janelas, capacidade, equilíbrio
 │   │   ├── ligacoes.py         #   US08/US11 ligações de navegação (só coordenadas)
-│   │   └── pseudonimizacao.py  #   US12 o nome do utente nunca é guardado
+│   │   └── pseudonimizacao.py  #   US12 pseudónimo do utente (o nome só fica no dia do serviço)
 │   ├── conversores/            # US21 cada fonte -> formato RotaCerta (reconhecimento automático)
 │   │   ├── decimal_pdf.py      #   "Listagem de Transportados" da Decimal em PDF
 │   │   └── rotacerta.py        #   formato RotaCerta em CSV ou JSON

@@ -5,13 +5,16 @@ from backend.app.dominio import distancias
 from backend.app.dominio.pseudonimizacao import pseudonimo
 
 
-def test_US12_nomes_dos_utentes_nunca_sao_guardados(cliente):
+def test_US12_o_nome_do_utente_so_fica_no_servico_do_dia(cliente):
     cliente.post("/api/listagens/exemplo?fonte=rotacerta")
     con = cliente.app.state.con
     tabelas = [t[0] for t in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
     for t in tabelas:
         for linha in con.execute(f"SELECT * FROM {t}"):
-            assert "Utente Fictício" not in " ".join(str(v) for v in tuple(linha))
+            d = dict(linha)
+            if t == "servico":
+                d.pop("utente_nome")
+            assert "Utente Fictício" not in " ".join(str(v) for v in d.values())
 
 
 def test_US12_pseudonimo_estavel_e_distinto():

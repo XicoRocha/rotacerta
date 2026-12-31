@@ -12,8 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from . import config
 from .api import rotas_api, rotas_auth
 from .dados.bd import copia_de_seguranca, ligar, sal_do_servidor
-from .servicos import (atualizar_pontos_fixos, carregar_moradas_confirmadas, desfazer_confirmacoes_aproximadas,
-                       preencher_moradas_estruturadas)
+from .servicos import (apagar_nomes_antigos, atualizar_pontos_fixos, carregar_moradas_confirmadas,
+                       desfazer_confirmacoes_aproximadas, preencher_moradas_estruturadas)
 
 
 def criar_app(caminho_bd=None) -> FastAPI:
@@ -28,6 +28,7 @@ def criar_app(caminho_bd=None) -> FastAPI:
     atualizar_pontos_fixos(con)   # clínicas novas na tabela deixam de ficar "sem localização"
     desfazer_confirmacoes_aproximadas(con)   # moradas "confirmadas" sem mover o pino voltam a ser pedidas
     preencher_moradas_estruturadas(con)      # US20: casas antigas recebem rua, porta, código postal e freguesia
+    apagar_nomes_antigos(con)                # RGPD: nomes de utentes de serviços já passados
 
     app = FastAPI(title="RotaCerta API", version="0.3.0",
                   description="Rotas otimizadas para o transporte não urgente de doentes (Sprint 3).")

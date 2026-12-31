@@ -5,7 +5,7 @@ formato e entra sem mudar mais nada na aplicação. Colunas (ver dados_exemplo/m
 
   data           dia do serviço (dd/mm/aaaa ou aaaa-mm-dd)
   processo       n.º do processo (opcional)
-  utente         nome do utente — só serve para o pseudónimo; nunca é guardado (US12)
+  utente         nome do utente — pseudónimo (US12) e nome para o motorista, apagado no dia seguinte ao serviço
   rua, porta, andar, codigo_postal, freguesia   morada da casa, já separada (US20)
   origem, destino   "casa" ou o nome da instituição (hospital, clínica…)
   hora_recolha   hora marcada para ir buscar o utente (na ida, à casa; no regresso, à instituição)
@@ -24,7 +24,7 @@ from typing import Optional
 from ..dominio.geocodificacao import normalizar
 from ..dominio.modelos import ErroLinha, ServicoImportado
 from ..dominio.morada import Morada
-from ..dominio.pseudonimizacao import chave_utente, pseudonimo
+from ..dominio.pseudonimizacao import chave_utente, nome_para_motorista, pseudonimo
 from .base import ErroImportacao, ler_hora, ler_mobilidade, ler_sim, texto_do_ficheiro
 
 COLUNAS = ["data", "processo", "utente", "rua", "porta", "andar", "codigo_postal", "freguesia",
@@ -169,7 +169,7 @@ def ler_formato_rotacerta(conteudo: bytes):
                 processo=campo("processo") or None,
                 hora_recolha=hora_recolha if (origem_casa and not regresso_proprio) else None,
                 origem_e_casa=origem_casa, destino_e_casa=destino_casa,
-                morada=morada, utente_chave=chave_utente(utente),
+                morada=morada, utente_chave=chave_utente(utente), utente_nome=nome_para_motorista(utente),
             ))
     if erros:
         raise ErroImportacao(erros)
