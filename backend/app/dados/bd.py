@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS servico (
     id INTEGER PRIMARY KEY,
     listagem_id INTEGER NOT NULL REFERENCES listagem(id) ON DELETE CASCADE,
     linha INTEGER NOT NULL,
-    utente_ref TEXT NOT NULL,            -- pseudónimo; o nome do utente NÃO é guardado (US12)
+    utente_ref TEXT NOT NULL,            -- pseudónimo (US12)
+    utente_nome TEXT,                    -- só até ao dia seguinte ao serviço; nunca vai para as cópias
     origem TEXT NOT NULL,
     destino TEXT NOT NULL,
     morada_embarque TEXT,
@@ -175,6 +176,9 @@ def copia_de_seguranca(caminho, guardar=14):
         copia = sqlite3.connect(destino)
         with copia:
             origem.backup(copia)
+            if any(c[1] == "utente_nome" for c in copia.execute("PRAGMA table_info(servico)")):
+                copia.execute("UPDATE servico SET utente_nome=NULL")   # os nomes dos utentes não ficam nas cópias
+        copia.execute("VACUUM")   # sem restos dos nomes nas páginas livres do ficheiro
         copia.close()
         origem.close()
     for antiga in sorted(pasta.glob(f"auto_*_{caminho.stem}.db"))[:-guardar]:
@@ -190,6 +194,7 @@ def ligar(caminho) -> sqlite3.Connection:
     con = sqlite3.connect(caminho, check_same_thread=False)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA secure_delete = ON")   # nomes apagados são mesmo apagados do ficheiro (RGPD)
     _migrar_listagem(con)
     _migrar_colunas(con)
     _migrar_horarios(con)
@@ -205,7 +210,7 @@ CREATE INDEX IF NOT EXISTS ponto_rua_porta ON ponto (rua_norm, porta);
 
 # colunas acrescentadas depois da primeira versão (bases de dados antigas recebem-nas sem perder dados)
 COLUNAS_NOVAS = {
-    "servico": [("processo", "TEXT")],
+    "servico": [("processo", "TEXT"), ("utente_nome", "TEXT")],
     "motorista": [("viatura_habitual_id", "INTEGER REFERENCES viatura(id)"), ("no_horario", "INTEGER NOT NULL DEFAULT 0")],
     "viatura": [("ativa", "INTEGER NOT NULL DEFAULT 1")],
     "turno": [("origem", "TEXT NOT NULL DEFAULT 'dia'")],

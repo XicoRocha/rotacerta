@@ -6,7 +6,7 @@ import csv
 import hashlib
 import io
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from . import config
 from .dominio.distribuicao import distribuir, ordenar_rota
@@ -282,11 +282,11 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
                           (data, fonte, nome_ficheiro, h))
         listagem_id = cur.lastrowid
         for s in servicos:
-            sid = con.execute("""INSERT INTO servico (listagem_id, linha, utente_ref, processo, origem, destino,
+            sid = con.execute("""INSERT INTO servico (listagem_id, linha, utente_ref, utente_nome, processo, origem, destino,
                                  morada_embarque, hora_ida, hora_retorno, tem_retorno, mobilidade)
-                                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                              (listagem_id, s.linha, s.utente_ref, s.processo, s.origem, s.destino, s.morada_embarque,
-                               s.hora_ida, s.hora_retorno, int(s.tem_retorno), s.mobilidade)).lastrowid
+                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              (listagem_id, s.linha, s.utente_ref, s.utente_nome, s.processo, s.origem, s.destino,
+                               s.morada_embarque, s.hora_ida, s.hora_retorno, int(s.tem_retorno), s.mobilidade)).lastrowid
             for p in gerar_pernas(s):
                 rec = obter_casa(con, p.recolha, s.morada, s.utente_chave) if (p.recolha_e_casa and s.morada) \
                     else obter_ponto(con, p.recolha, instituicao=s.morada is not None and not p.recolha_e_casa)
@@ -301,6 +301,7 @@ def importar_listagem(con, conteudo: bytes, fonte: str, nome_ficheiro: str = "",
     except Exception:
         con.rollback()
         raise
+    apagar_nomes_antigos(con)
     r = resumo_listagem(con, listagem_id)
     r["duplicada"] = False
     r["avisos"] = avisos
@@ -333,6 +334,19 @@ def servicos_da_listagem(con, listagem_id):
 # ---------------------------------------------------------------- turnos do dia (US04)
 def _hoje():
     return date.today()   # função à parte para os testes poderem fixar o dia
+
+
+def apagar_nomes_antigos(con, hoje=None):
+    """RGPD (decisão do Sprint 3): o nome do utente só serve no dia do serviço. Apaga-o quando já passaram
+    DIAS_NOME_UTENTE dias desde o serviço e desde a importação (uma listagem antiga importada hoje, como a
+    de exemplo, mantém os nomes até amanhã). Corre no arranque, em cada importação e sempre que um
+    motorista abre a rota; devolve quantos nomes apagou."""
+    limite = ((hoje or _hoje()) - timedelta(days=config.DIAS_NOME_UTENTE)).isoformat()
+    cur = con.execute("""UPDATE servico SET utente_nome=NULL WHERE utente_nome IS NOT NULL
+                         AND listagem_id IN (SELECT id FROM listagem WHERE data < ? AND date(importada_em) < ?)""",
+                      (limite, limite))
+    con.commit()
+    return cur.rowcount
 
 
 def _data(texto):
@@ -865,7 +879,7 @@ def detalhe_rota(con, rota_id):
     if not r:
         raise ErroNegocio("rota não encontrada", 404)
     paragens = con.execute("""
-        SELECT p.id, p.ordem, p.acao, p.hora_prevista, p.perna_id, e.tipo, COALESCE('Proc. ' || s.processo, s.utente_ref) AS utente_ref, s.mobilidade,
+        SELECT p.id, p.ordem, p.acao, p.hora_prevista, p.perna_id, e.tipo, COALESCE('Proc. ' || s.processo, s.utente_ref) AS utente_ref, s.utente_nome, s.mobilidade,
                pt.nome AS local, pt.lat, pt.lon, pt.tipo AS tipo_local,
                CASE p.acao WHEN 'recolha' THEN e.recolha_min ELSE NULL END AS marcado_desde,
                CASE p.acao WHEN 'entrega' THEN e.entrega_max ELSE NULL END AS marcado_ate
@@ -1003,6 +1017,7 @@ def gerar_ligacao(con, rota_id):
 def rota_do_motorista(con, motorista_id, data, turno_id=None, agora=None):
     """A rota aprovada do motorista nesse dia. Com horário partido há uma rota por período: abre a do
     período pedido (turno_id) ou, sem pedido, a do período que ainda não acabou."""
+    apagar_nomes_antigos(con)
     rotas = con.execute("""SELECT r.id, r.listagem_id, t.id AS turno_id, t.inicio, t.fim FROM rota r JOIN turno t ON t.id=r.turno_id
                            WHERE t.motorista_id=? AND t.data=? AND r.estado IN ('aprovada','enviada')
                            ORDER BY r.listagem_id DESC, t.inicio""", (motorista_id, data)).fetchall()

@@ -9,7 +9,7 @@ from .morada import Morada
 class ServicoImportado:
     """Um serviço no formato RotaCerta: o que todos os conversores produzem, venha de onde vier (US21)."""
     linha: int
-    utente_ref: str            # pseudónimo: o nome nunca é guardado (US12)
+    utente_ref: str            # pseudónimo (US12): o que fica nos registos e nas cópias de segurança
     origem: str
     destino: str
     morada_embarque: str
@@ -26,6 +26,7 @@ class ServicoImportado:
     destino_e_casa: Optional[bool] = None
     morada: Optional[Morada] = None        # morada da casa já separada em campos (US20)
     utente_chave: Optional[str] = None     # código do nome, para lembrar a casa do utente (nunca mostrado)
+    utente_nome: Optional[str] = None      # nome para o motorista reconhecer o utente; apagado depois do serviço
 
 
 @dataclass

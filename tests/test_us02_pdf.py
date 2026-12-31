@@ -76,12 +76,14 @@ def test_US02_pdf_danificado_e_recusado():
     assert "PDF" in e.value.erros[0].mensagem
 
 
-def test_US12_pdf_nomes_e_telefones_nunca_sao_guardados(cliente):
+def test_US12_pdf_telefones_nunca_sao_guardados_e_o_nome_so_no_servico_do_dia(cliente):
     cliente.post("/api/listagens/exemplo?fonte=pdf")
     con = cliente.app.state.con
     for (tabela,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
         for linha in con.execute(f"SELECT * FROM {tabela}").fetchall():
-            texto = " ".join(str(v) for v in tuple(linha))
+            d = dict(linha)
+            d.pop("utente_nome", None)   # o nome só pode estar aqui (e é apagado depois do serviço)
+            texto = " ".join(str(v) for v in d.values())
             assert "Fictício PDF" not in texto and "9000000" not in texto
 
 

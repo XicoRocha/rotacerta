@@ -79,7 +79,7 @@ A ligação que a central envia já leva o endereço do servidor (o `iniciar_ser
 
 **Esqueceu-se da palavra-passe do administrador:** no PC servidor, `python ferramentas\repor_administrador.py <utilizador>`.
 
-**Medidas já ativas:** palavras-passe e PIN só em hash *scrypt*; bloqueio de 5 minutos depois de 5 tentativas erradas; cookie de sessão `HttpOnly` e `SameSite=Strict`; perfis separados (o motorista só vê a sua rota); nome e telefone do utente nunca guardados (só pseudónimo); sal secreto por instalação.
+**Medidas já ativas:** palavras-passe e PIN só em hash *scrypt*; bloqueio de 5 minutos depois de 5 tentativas erradas; cookie de sessão `HttpOnly` e `SameSite=Strict`; perfis separados (o motorista só vê a sua rota); telefone do utente nunca guardado e nome só no dia do serviço (apagado no dia seguinte e fora das cópias de segurança; `ROTACERTA_DIAS_NOME` muda o prazo); sal secreto por instalação.
 
 ## 6. Atualizar para uma versão nova
 

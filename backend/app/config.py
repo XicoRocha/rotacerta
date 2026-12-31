@@ -36,6 +36,10 @@ SAL_DEMONSTRACAO = "rotacerta-demo"
 # sozinho ao lado da base de dados na primeira vez (main.py); "rotacerta-demo" só para testes e exemplos.
 SAL_PSEUDONIMO = os.environ.get("ROTACERTA_SAL", SAL_DEMONSTRACAO)
 
+# Nome do utente (decisão do Sprint 3): o motorista vê-o na sua rota; é apagado da base de dados quando o
+# serviço tem mais de DIAS_NOME_UTENTE dias (1 = fica até ao fim do dia seguinte, por causa dos regressos tardios)
+DIAS_NOME_UTENTE = int(os.environ.get("ROTACERTA_DIAS_NOME", "1"))
+
 # Login (US12/NF03)
 SESSAO_HORAS = 12                 # central, direção e administrador
 SESSAO_MOTORISTA_DIAS = 30        # o motorista fica com a sessão aberta no telemóvel
